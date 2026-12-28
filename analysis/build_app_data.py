@@ -55,24 +55,32 @@ def stats(A,min_days):
             if b.sum()>=min_days: r.update(days_60=int(b.sum()),lower_60_days=int((v[b]<w[b]).sum()),pct_lower_60=round(100*float((v[b]<w[b]).mean())),pct_higher_60=round(100*float((v[b]>w[b]).mean())),median_change_60=float(np.median(v[b]-w[b])))
         rows.append(r)
     return rows
-def components(A):
-    a,b=9*60-M0,17*60-M0; X=A[:,a:b:5]; X=X[(~np.isnan(X)).mean(1)>=0.95]
-    if len(X)<3: return [],None
-    mean=np.nanmean(X,0); fin=np.isfinite(mean); best=(0,0); i=0
-    while i<len(fin):          # longest stretch of the day where the average exists
-        if fin[i]:
-            j=i
-            while j<len(fin) and fin[j]: j+=1
-            if j-i>best[1]-best[0]: best=(i,j)
-            i=j
-        else: i+=1
-    off=best[0]; mean=mean[best[0]:best[1]]; N=len(mean)
-    if N<48: return [],None
+def day_components(A):
+    # the ride's usual operating window: 5-minute slots where at least half the days (and at least 3) have a posted wait,
+    # with breaks of up to 30 minutes bridged
+    G=A[:,::5]; have=(~np.isnan(G)).sum(0); fin=have>=max(3,int(np.ceil(len(G)/2))); idx=np.where(fin)[0]
+    if not len(idx): return []
+    runs=[]; st=idx[0]; pv=idx[0]
+    for q in idx[1:]:
+        if q-pv>7: runs.append((st,pv+1)); st=q
+        pv=q
+    runs.append((st,pv+1)); off,end=max(runs,key=lambda r:r[1]-r[0]); N=end-off
+    if N<36: return []
+    X=G[:,off:end]; cov=(~np.isnan(X)).mean(1)
+    keep=cov>=0.95 if (len(A)>30 or (cov>=0.95).sum()>=4) else cov>=0.8      # days that cover that window
+    X=X[keep]
+    if len(X)<3: return []
+    mean=pd.Series(np.nanmean(X,0)).interpolate(limit_area='inside').values
+    if not np.isfinite(mean).all(): return []
     x=np.arange(N); mu=mean.mean(); sl=((mean-mu)*(x-x.mean())).sum()/((x-x.mean())**2).sum(); tr=mu+sl*(x-x.mean()); Y=mean-tr
     F=np.fft.rfft(np.r_[Y,Y[::-1]]); k=np.arange(N+1); per=np.divide(2*N*5,k,out=np.full(N+1,np.inf),where=k>0)
-    def rec(m): G=F.copy(); G[~m]=0; return np.fft.irfft(G,n=2*N)[:N]
+    def rec(m): G2=F.copy(); G2[~m]=0; return np.fft.irfft(G2,n=2*N)[:N]
     c1=tr+rec(per>120); c2=rec((per>40)&(per<=120)); c3=rec((per>=15)&(per<=40))
-    rows=[dict(time=f'{(540+(i+off)*5)//60}:{(540+(i+off)*5)%60:02d}',minute=540+(i+off)*5,average_wait=round(float(mean[i]),1),over_2h=round(float(c1[i]),1),from_40_to_120=round(float(c2[i]),2),from_15_to_40=round(float(c3[i]),2)) for i in range(N)]
+    t=lambda i: M0+(i+off)*5
+    return [dict(time=f'{t(i)//60}:{t(i)%60:02d}',minute=t(i),average_wait=round(float(mean[i]),1),over_2h=round(float(c1[i]),1),from_40_to_120=round(float(c2[i]),2),from_15_to_40=round(float(c3[i]),2),days=int(len(X))) for i in range(N)]
+def components(A):
+    rows=day_components(A); a,b=9*60-M0,17*60-M0
+    if len(A[(~np.isnan(A[:,a:b:5])).mean(1)>=0.95])<3: return rows,None
     Z=A[:,a:b]; Z=Z[(~np.isnan(Z)).mean(1)>=0.95]; Z=pd.DataFrame(Z).ffill(axis=1).bfill(axis=1).values; n=Z.shape[1]; xx=np.arange(n)
     D=Z-Z.mean(1,keepdims=True); D=D-((D*(xx-xx.mean())).sum(1,keepdims=True)/((xx-xx.mean())**2).sum())*(xx-xx.mean())
     w=np.hanning(n); Fd=np.fft.rfft(D*w,axis=1); P=2*np.abs(Fd)**2/(n*(w**2).sum()); kk=np.arange(n//2+1); pp=np.divide(n,kk,out=np.full(len(kk),np.inf),where=kk>0); keep=(pp>=15)&(pp<=480); tot=P[:,keep].sum(1)
