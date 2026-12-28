@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Disney World wait planner</title>
+<meta name="description" content="Unofficial planner: live posted waits, odds that a wait falls in the next hour, and walking time from where you stand.">
+<meta name="theme-color" content="#f6f4ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161616" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Wait planner">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{--color-fg:#1a1a1a;--color-fg-muted:#5f5f5f;--color-bg:#f6f4ee;--color-panel:#ffffff;--color-border-line:#e2dfd6;--color-ok:#0b7a34;--color-warn:#a85f00;
+--font-anthropic-sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--font-anthropic-serif:Georgia,"Times New Roman",serif;
+--cds-font-size-caption:13px;--cds-font-size-body:15px;--cds-font-size-heading:17px;--cds-font-size-title:28px;--cds-font-weight-medium:600;
+--cds-gap-xs:4px;--cds-gap-sm:8px;--cds-gap-md:12px;--cds-gap-lg:20px;--cds-pad-lg:16px;--cds-radius:12px;
+--cds-chart-muted:#bdbdbd;--cds-chart-grid:#e7e7e7;--cds-chart-axis:#a9a9a9;--cds-text-secondary:#5f5f5f;color-scheme:light}
+@media (prefers-color-scheme: dark){:root{--color-fg:#efefef;--color-fg-muted:#a3a3a3;--color-bg:#161616;--color-panel:#1f1f1f;--color-border-line:#333333;--color-ok:#35c46a;--color-warn:#f0a53a;
+--cds-chart-muted:#555555;--cds-chart-grid:#303030;--cds-chart-axis:#5a5a5a;--cds-text-secondary:#a3a3a3;color-scheme:dark}}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--color-bg);color:var(--color-fg)}
+#dash-root{max-width:1100px;margin:0 auto;padding:16px 16px 56px}
+.dash-select{font:inherit;font-size:16px;color:var(--color-fg);background-color:var(--color-panel);border:1px solid var(--color-border-line);border-radius:10px;padding:8px 10px;min-height:42px}
+.dash-skeleton{background:var(--color-border-line);border-radius:8px;opacity:.5}
+.ak-btn{min-height:42px}
+.ak-range input[type=range]{min-height:36px}
+.ak-foot{margin:8px 0 0;font-size:12px;color:var(--color-fg-muted);line-height:1.5}
+.ak-foot a{color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+</head>
+<body>
+<div id="dash-root">
+
+
+<style>
+.ak{display:flex;flex-direction:column;gap:var(--cds-gap-lg);font-family:var(--font-anthropic-sans);color:var(--color-fg);font-size:var(--cds-font-size-body);min-width:0}
+.ak-head{display:flex;flex-direction:column;gap:var(--cds-gap-sm)}
+.ak-title{font-family:var(--font-anthropic-serif);font-weight:400;font-size:var(--cds-font-size-title);line-height:1.15;margin:0;text-wrap:balance}
+.ak-clock{margin:0;color:var(--color-fg-muted)}
+.ak-clock b{font-family:var(--font-anthropic-serif);font-weight:400;font-size:var(--cds-font-size-title);color:var(--color-fg);font-variant-numeric:tabular-nums;margin-left:6px}
+.ak-lede{margin:0;max-width:68ch;line-height:1.5}
+.ak-lede b,.ak-sub b{font-weight:var(--cds-font-weight-medium);color:var(--color-fg);font-variant-numeric:tabular-nums}
+.ak-controls{display:flex;flex-wrap:wrap;gap:var(--cds-gap-md);align-items:flex-end;min-width:0}
+.ak-ctl{display:flex;flex-direction:column;gap:var(--cds-gap-xs);font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);min-width:0;max-width:100%}
+.ak-ctl select{max-width:100%}
+.ak-range{display:flex;flex-wrap:wrap;align-items:center;gap:var(--cds-gap-sm);min-height:32px;min-width:0}
+.ak-range select{min-width:0;flex:1 1 180px}
+.ak-range input{width:170px;max-width:100%}
+.ak-range output{font-variant-numeric:tabular-nums;color:var(--color-fg);min-width:3.2em}
+.ak-btn{font:inherit;font-size:var(--cds-font-size-caption);color:var(--color-fg);background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:5px 12px;cursor:pointer}
+.ak-btn[aria-pressed="true"]{border-color:var(--color-fg)}
+.ak-btn:focus-visible,.ak-hit:focus-visible{outline:2px solid var(--color-fg);outline-offset:2px}
+.ak-card{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:var(--cds-pad-lg);min-width:0;display:flex;flex-direction:column;gap:var(--cds-gap-md)}
+.ak-h{font-size:var(--cds-font-size-heading);font-weight:var(--cds-font-weight-medium);margin:0;text-wrap:balance}
+.ak-sub{margin:0;color:var(--color-fg-muted);font-size:var(--cds-font-size-caption);line-height:1.45;max-width:72ch}
+.ak-list{display:flex;flex-direction:column;min-height:200px}
+.ak-ride{padding:var(--cds-gap-md) 0;border-top:1px solid var(--color-border-line);display:flex;flex-direction:column;gap:6px}
+.ak-ride:first-child{border-top:0;padding-top:0}
+.ak-ride-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.ak-ride-name{font-weight:var(--cds-font-weight-medium)}
+.ak-chip{font-size:var(--cds-font-size-caption);border:1px solid var(--color-border-line);border-radius:999px;padding:1px 9px;white-space:nowrap}
+.ak-chip-fall{border-color:var(--color-ok);color:var(--color-ok)}
+.ak-chip-rise{border-color:var(--color-warn);color:var(--color-warn)}
+.ak-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ak-stat{display:flex;flex-direction:column;gap:1px}
+.ak-stat>span{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.ak-stat b{font-weight:var(--cds-font-weight-medium);font-size:var(--cds-font-size-heading);font-variant-numeric:tabular-nums}
+.ak-line{margin:0;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);line-height:1.45}
+.ak-line b{color:var(--color-fg);font-weight:var(--cds-font-weight-medium);font-variant-numeric:tabular-nums}
+.ak-mapbox,.ak-fftbox{position:relative;min-height:220px;min-width:0}
+.ak-mapbox svg,.ak-fftbox svg{display:block;max-width:100%;height:auto;touch-action:manipulation}
+.ak-frame{fill:none;stroke:var(--cds-chart-grid)}
+.ak-lbl{font-size:11px;fill:var(--color-fg);stroke:var(--color-panel);stroke-width:3px;paint-order:stroke;stroke-linejoin:round;pointer-events:none}
+.ak-tick{font-size:11px;fill:var(--cds-text-secondary)}
+.ak-grid{stroke:var(--cds-chart-grid)}
+.ak-axis{stroke:var(--cds-chart-axis)}
+.ak-legend{display:flex;flex-wrap:wrap;gap:var(--cds-gap-sm) var(--cds-gap-lg);list-style:none;margin:0;padding:0;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.ak-legend li{display:flex;align-items:center;gap:6px}
+.ak-dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--color-fg-muted)}
+.ak-dot-fall{background:var(--color-ok)}
+.ak-dot-rise{background:var(--color-warn)}
+.ak-dot-you{background:transparent;border:2px solid var(--color-fg)}
+.ak-sw{display:inline-block;width:20px;height:0;border-top:3px solid var(--color-fg-muted)}
+.ak-sw-dash{border-top-style:dashed}
+.ak-fftgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:var(--cds-gap-lg);min-height:200px}
+.ak-fftcell{min-width:0;position:relative}
+.ak-fftname{margin:0;font-weight:var(--cds-font-weight-medium)}
+.ak-fftcell svg{display:block;max-width:100%;height:auto;touch-action:manipulation}
+.ak-read{margin:0 0 6px;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);font-variant-numeric:tabular-nums;min-height:1.4em}
+.ak-tablewrap{overflow-x:auto;min-width:0}
+.ak-table{border-collapse:collapse;width:100%;font-size:var(--cds-font-size-caption);font-variant-numeric:tabular-nums}
+.ak-table th,.ak-table td{padding:6px 10px 6px 0;text-align:left;vertical-align:top;border-bottom:1px solid var(--color-border-line)}
+.ak-table th{font-weight:var(--cds-font-weight-medium);color:var(--color-fg-muted)}
+.ak-table .ak-num{text-align:right;padding-right:0;padding-left:10px}
+.ak-details[open]>summary{margin-bottom:4px}
+.ak-details summary{cursor:pointer;font-size:var(--cds-font-size-heading);font-weight:var(--cds-font-weight-medium)}
+.ak-notes{margin:var(--cds-gap-md) 0 0;padding-left:1.2em;display:flex;flex-direction:column;gap:var(--cds-gap-sm);max-width:72ch;line-height:1.5;font-size:var(--cds-font-size-caption)}
+</style>
+
+<div class="ak">
+  <header class="ak-head">
+    <h1 class="ak-title" id="title">Disney World wait planner</h1>
+    <p class="ak-clock" id="park-clock">Park time<b data-draw="clock">—</b></p>
+    <p class="ak-lede ak-head-fall" id="headline">Most likely to have a shorter wait an hour from <span data-draw="when">—</span>: <b data-draw="best" data-source="profile">—</b>.</p>
+    <p class="ak-lede ak-head-none" id="headline-none" hidden>No ride is likely to have a shorter wait an hour from <span data-draw="when">—</span>. The best of them is <b data-draw="best" data-source="profile">—</b>.</p>
+  </header>
+
+  <section class="ak-controls" id="controls" aria-label="Park, time and place">
+    <label class="ak-ctl">Park
+      <select class="dash-select" id="ak-park">
+        <option value="MK">Magic Kingdom</option>
+        <option value="EP">EPCOT</option>
+        <option value="HS">Hollywood Studios</option>
+        <option value="AK" selected>Animal Kingdom</option>
+      </select>
+    </label>
+    <label class="ak-ctl">Time to look at
+      <span class="ak-range"><input type="range" id="ak-time" min="435" max="1320" step="15" value="600"><output data-draw="when" for="ak-time">—</output><button type="button" class="ak-btn" id="ak-now" aria-pressed="true">Now</button></span>
+    </label>
+    <label class="ak-ctl">Where you are
+      <span class="ak-range"><select class="dash-select" id="ak-place" data-draw="places" data-source="places"></select><button type="button" class="ak-btn" id="ak-gps" hidden>Use my location</button></span>
+    </label>
+  </section>
+  <p class="ak-sub ak-gps-note" id="gps-note" data-draw="gpsnote" hidden></p>
+
+  <section class="ak-card" id="rides" data-embeddable>
+    <h2 class="ak-h">Where waits are likely to fall</h2>
+    <p class="ak-sub">For each ride at the chosen time: how often its posted wait was lower or higher an hour later, the usual wait, and the walk from where you are. Rides most likely to fall come first.</p>
+    <p class="ak-sub ak-live-on" hidden>Posted waits come from the once-a-minute collector, last polled at <b data-draw="lastpoll" data-source="live">—</b> park time. <button type="button" class="ak-btn" id="ak-refresh">Refresh</button></p>
+    <p class="ak-sub ak-live-off" hidden>Live posted waits are not loaded, so this list shows usual waits only.</p>
+    <div class="ak-list dash-skeleton" data-draw="rides" data-source="rides profile live"></div>
+  </section>
+
+  <section class="ak-card" id="park-map" data-embeddable>
+    <h2 class="ak-h">Rides around you</h2>
+    <p class="ak-sub">Each dot is a ride at its GPS position. Tap anywhere on the map to set where you are. At Animal Kingdom, Conservation Station is reached by train and is drawn at the top edge.</p>
+    <div class="ak-mapbox" data-draw="map" data-source="rides places profile"></div>
+    <ul class="ak-legend" aria-label="Map legend">
+      <li><span class="ak-dot ak-dot-fall"></span>Likely to fall</li>
+      <li><span class="ak-dot ak-dot-rise"></span>Likely to rise</li>
+      <li><span class="ak-dot"></span>No clear direction</li>
+      <li><span class="ak-dot ak-dot-you"></span>You</li>
+    </ul>
+  </section>
+
+  <section class="ak-card" id="fft-components" data-embeddable>
+    <h2 class="ak-h">FFT components of an average day</h2>
+    <p class="ak-sub">The average posted wait from 9:00 to 17:00, split by how fast each part moves. The vertical line marks the chosen time.</p>
+    <label class="ak-ctl">Ride
+      <select class="dash-select" id="ak-ride" data-draw="ridepick" data-source="rides"></select>
+    </label>
+    <ul class="ak-legend" aria-label="Chart legend">
+      <li><span class="ak-sw"></span>Average wait</li>
+      <li><span class="ak-sw ak-sw-slow"></span>Slower than 2 hours</li>
+      <li><span class="ak-sw ak-sw-mid"></span>40 to 120 minutes</li>
+      <li><span class="ak-sw ak-sw-dash ak-sw-fast"></span>15 to 40 minutes</li>
+    </ul>
+    <div class="ak-fftbox" data-draw="fft" data-source="components"></div>
+  </section>
+
+  <details class="ak-card ak-details" id="fft-all-rides" data-embeddable>
+    <summary>FFT components for every ride</summary>
+    <p class="ak-sub">The same split for each ride that has enough full days. Upper curves are the average wait and its slow part. Lower curves are the faster parts, in minutes above or below.</p>
+    <ul class="ak-legend" aria-label="Chart legend">
+      <li><span class="ak-sw"></span>Average wait</li>
+      <li><span class="ak-sw ak-sw-slow"></span>Slower than 2 hours</li>
+      <li><span class="ak-sw ak-sw-mid"></span>40 to 120 minutes</li>
+      <li><span class="ak-sw ak-sw-dash ak-sw-fast"></span>15 to 40 minutes</li>
+    </ul>
+    <div class="ak-fftgrid" data-draw="fftall" data-source="components rides"></div>
+  </details>
+
+  <section class="ak-card" id="band-shares" data-embeddable>
+    <h2 class="ak-h">How each ride's day splits by speed</h2>
+    <p class="ak-sub">Share of a typical day's variation in each band, how big the 15 to 40 minute movement is, and how much of the slow shape lands at the same clock time every day.</p>
+    <div class="ak-tablewrap">
+      <table class="ak-table" data-source="bands" data-row-key="ride_id">
+        <thead><tr>
+          <th data-field="ride">Ride</th>
+          <th data-field="source">Data</th>
+          <th class="ak-num" data-field="pct_over_2h">Slower than 2 h (%)</th>
+          <th class="ak-num" data-field="pct_40_to_120">40–120 min (%)</th>
+          <th class="ak-num" data-field="pct_15_to_40">15–40 min (%)</th>
+          <th class="ak-num" data-field="typical_size_15_to_40">Usual 15–40 min swing (min)</th>
+          <th class="ak-num" data-field="pct_same_time_over_2h">Slow shape at the same time daily (%)</th>
+          <th class="ak-num" data-field="shape_match_last_week">Match with last week</th>
+        </tr></thead>
+        <tbody data-draw="bands"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <details class="ak-card ak-details" id="notes">
+    <summary>What the numbers rest on</summary>
+    <ul class="ak-notes">
+      <li>Fourteen rides have posted waits from 2015 to 2021, and their odds use that history. Every other ride uses only the six days from December 22 to 27, 2026, a holiday week, so its odds are rough.</li>
+      <li>The long history is old. "Match with last week" compares a ride's old daily shape with last week's: 1 means the same shape. Where the match is low the ride runs differently now, so lean on its last-week line.</li>
+      <li>Only movement slower than about two hours repeats at the same clock time from day to day. Faster movement has a typical size but no timing, so the app predicts with past odds at this time of day, not with the fast components.</li>
+      <li>Walking time assumes paths 1.4 times the straight-line distance at 75 metres a minute.</li>
+      <li>DINOSAUR and Splash Mountain are closed and appear only in the FFT views.</li>
+    </ul>
+  </details>
+</div>
+
+
+<p class="ak-foot">Unofficial, and not affiliated with or endorsed by Disney. Live and recent waits come from <a href="https://www.themeparks.wiki/">ThemeParks.wiki</a>; older history from the <a href="https://touringplans.com/">TouringPlans</a> public datasets. Posted waits are what the parks display, not measured queue times.</p>
+</div>
+<script>
+window.AK_STANDALONE = true;
+(function () {
+  var SUPA = 'https://uafivhnnkwrxacrgecfy.supabase.co', KEY = 'sb_publishable_q7a6VXvSxqNmPTrt5xC3gQ_w_QyQyJP';
+  var S = {}, reg = {}, mounted = new Map(), ondata = [];
+  var dark = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
+  function runData() { ondata.forEach(function (f) { try { f(); } catch (e) { console.error(e); } }); }
+  function runAll() { runData(); Object.keys(reg).forEach(function (n) { dash.draw(n); }); }
+  window.dash = {
+    colors: dark ? ['#338ced', '#e76624', '#00a888'] : ['#257de0', '#f47230', '#00b894'],
+    data: function (id) { return S[id] || {status: 'loading', data: []}; },
+    loader: function () {},
+    onData: function (f) { ondata.push(f); try { f(); } catch (e) { console.error(e); } },
+    refresh: function (id) { if (id === 'live') loadLive(); },
+    draw: function (name, fn) {
+      if (fn) reg[name] = fn;
+      var f = reg[name]; if (!f) return;
+      document.querySelectorAll('[data-draw="' + name + '"]').forEach(function (el) {
+        if (el.closest('[hidden]')) return;
+        try {
+          if (typeof f === 'function') f(el);
+          else { if (!mounted.has(el)) mounted.set(el, f.mount(el)); f.update(el, mounted.get(el)); }
+        } catch (e) { console.error(name, e); }
+      });
+    }
+  };
+  function loadFile(id) {
+    return fetch('data/' + id + '.json', {cache: 'no-cache'}).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (rows) { S[id] = {status: 'ok', data: rows}; }, function () { S[id] = {status: 'error', data: []}; });
+  }
+  function loadLive() {
+    return fetch(SUPA + '/rest/v1/rpc/wdw_live_waits', {method: 'POST', headers: {apikey: KEY, 'Content-Type': 'application/json'}, body: '{}'})
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (rows) { S.live = {status: 'ok', data: rows}; }, function () { if (!S.live || S.live.status !== 'ok') S.live = {status: 'error', data: []}; })
+      .then(function () { runData(); ['rides', 'lastpoll'].forEach(function (n) { dash.draw(n); }); });
+  }
+  window.AK_BOOT = function () {
+    Promise.all(['rides', 'profile', 'components', 'bands', 'places'].map(loadFile)).then(runAll);
+    loadLive(); setInterval(function () { if (!document.hidden) loadLive(); }, 60000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) loadLive(); });
+    var t = null, w = window.innerWidth;
+    window.addEventListener('resize', function () { if (window.innerWidth === w) return; w = window.innerWidth; clearTimeout(t); t = setTimeout(runAll, 200); });
+  };
+})();
+</script>
+<script>
+dash.loader('live', {
+  description: 'Reads the rows out of the text that Supabase returns.',
+  fn: function (a) {
+    var answer = a.answer;
+    var m = typeof answer === 'string' ? answer.match(/^<untrusted-data-[^>]+>\n([\s\S]*)\n<\/untrusted-data-/m) : null;
+    if (!m) throw new Error(typeof answer === 'string' ? answer.slice(0, 200) : 'Supabase returned no rows');
+    return JSON.parse(m[1]).map(function (r) {
+      return {entity_id: String(r.entity_id), feed_name: String(r.feed_name), park: r.park == null ? null : String(r.park), status: r.status == null ? null : String(r.status),
+        standby_wait: r.standby_wait == null ? null : Number(r.standby_wait),
+        changed_at_park_time: r.changed_at_park_time == null ? null : String(r.changed_at_park_time),
+        last_poll_park_time: r.last_poll_park_time == null ? null : String(r.last_poll_park_time)};
+    });
+  }
+});
+</script>
+<script>
+(function () {
+  var FALL = 55, GAP = 15, DETOUR = 1.4, SPEED = 75, TMIN = 435, TMAX = 1320;
+  var NS = 'http://www.w3.org/2000/svg';
+  function parkNow() {
+    var p = new Intl.DateTimeFormat('en-US', {timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit', hour12: false}).formatToParts(new Date()), o = {};
+    p.forEach(function (x) { o[x.type] = x.value; });
+    return (Number(o.hour) % 24) * 60 + Number(o.minute);
+  }
+  function slotOf(m) { return Math.max(TMIN, Math.min(TMAX, Math.floor(m / 15) * 15)); }
+  function fmt(m) { m = Math.round(m); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); }
+  var PARKS = ['MK', 'EP', 'HS', 'AK'];
+  var START = {MK: 'Walt Disney World Railroad - Main Street, U.S.A.', EP: 'Spaceship Earth', HS: "Mickey & Minnie's Runaway Railway", AK: 'The Oasis Exhibits'};
+  var AK = window.AK = {now: true, t: slotOf(parkNow()), park: 'AK', pos: null, posPark: null, ride: null};
+  var GEO = {state: 'off', acc: null, far: null, picked: false};
+
+  function rows(id) { var g = dash.data(id); return g.status === 'ok' ? g.data : null; }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function mark(text, source, field, col, val) {
+    var s = el('span', null, text); s.setAttribute('data-source', source); s.setAttribute('data-field', field); s.setAttribute('data-where', col + '=' + val); return s;
+  }
+  function svgEl(tag, attrs, parent) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+  function dist(a, b) {
+    var r = Math.PI / 180, la1 = a.lat * r, la2 = b.lat * r, dl = (b.lat - a.lat) * r, dn = (b.lon - a.lon) * r;
+    var h = Math.sin(dl / 2) * Math.sin(dl / 2) + Math.cos(la1) * Math.cos(la2) * Math.sin(dn / 2) * Math.sin(dn / 2);
+    return 2 * 6371000 * Math.asin(Math.sqrt(h));
+  }
+  var pcache = null;
+  function profIndex() {
+    var P = rows('profile'); if (!P) return null;
+    if (pcache && pcache.P === P) return pcache.m;
+    var m = new Map(); P.forEach(function (r) { m.set(r.key, r); });
+    pcache = {P: P, m: m}; return m;
+  }
+  function verdict(p) {
+    if (!p || p.pct_lower_60 == null) return 'none';
+    var lo = +p.pct_lower_60, hi = +p.pct_higher_60;
+    return lo >= FALL && lo - hi >= GAP ? 'fall' : hi >= FALL && hi - lo >= GAP ? 'rise' : 'flat';
+  }
+  function parkPlaces() { var P = rows('places'); return P ? P.filter(function (p) { return p.park === AK.park; }) : null; }
+  function ensurePos() {
+    var P = parkPlaces();
+    if (P && P.length && !(AK.pos && AK.pos.gps) && (!AK.pos || AK.posPark !== AK.park)) {
+      var d0 = P.filter(function (p) { return p.name === START[AK.park]; })[0] || P[0];
+      AK.pos = {id: d0.entity_id, lat: +d0.lat, lon: +d0.lon}; AK.posPark = AK.park;
+    }
+    return P;
+  }
+  function num(v) { return String(+v); }
+  function plan() {
+    ensurePos();
+    var R = rows('rides'), idx = profIndex(); if (!R || !idx) return null;
+    var L = rows('live'), live = new Map(); (L || []).forEach(function (r) { live.set(r.entity_id, r); });
+    var out = R.filter(function (r) { return +r.open === 1 && r.park === AK.park; }).map(function (r) {
+      var h = idx.get(r.id + '-history-' + AK.t), w = idx.get(r.id + '-week-' + AK.t), base = h || w || null;
+      var d = AK.pos ? dist(AK.pos, {lat: +r.lat, lon: +r.lon}) * DETOUR : null, walk = d == null ? null : d / SPEED;
+      var at = walk == null ? null : Math.round((AK.t + walk) / 15) * 15;
+      var arr = at == null ? null : (idx.get(r.id + '-' + (h ? 'history' : 'week') + '-' + at) || null);
+      return {r: r, h: h, w: w, base: base, v: verdict(base), d: d, walk: walk, arr: arr, live: live.get(r.entity_id) || null};
+    });
+    out.sort(function (a, b) {
+      var sa = a.base && a.base.pct_lower_60 != null ? a.base.pct_lower_60 - a.base.pct_higher_60 : -999;
+      var sb = b.base && b.base.pct_lower_60 != null ? b.base.pct_lower_60 - b.base.pct_higher_60 : -999;
+      return sb - sa || String(a.r.ride).localeCompare(String(b.r.ride));
+    });
+    return out;
+  }
+  function headline() {
+    var p = plan(), b = p ? p.filter(function (x) { return x.base && x.base.pct_lower_60 != null; })[0] : null;
+    var weak = !!b && +b.base.pct_lower_60 < 50;
+    document.querySelectorAll('.ak-head-fall').forEach(function (e) { e.hidden = weak; });
+    document.querySelectorAll('.ak-head-none').forEach(function (e) { e.hidden = !weak; });
+  }
+  function redraw() { headline(); ['when', 'best', 'places', 'rides', 'map', 'ridepick', 'fft', 'fftall', 'bands', 'gpsnote'].forEach(function (n) { dash.draw(n); }); }
+  function syncControls() {
+    document.querySelectorAll('#ak-time').forEach(function (i) { i.value = AK.t; });
+    document.querySelectorAll('#ak-now').forEach(function (b) { b.setAttribute('aria-pressed', AK.now ? 'true' : 'false'); });
+    document.querySelectorAll('#ak-park').forEach(function (p) { p.value = AK.park; });
+    document.querySelectorAll('.ak-gps-note').forEach(function (p) { p.hidden = GEO.state === 'off'; });
+  }
+
+  dash.draw('when', function (e) { e.textContent = AK.now ? 'now' : fmt(AK.t); });
+
+  dash.draw('best', function (e) {
+    var p = plan(); e.replaceChildren();
+    if (!p) { e.textContent = '—'; return; }
+    var b = p.filter(function (x) { return x.base && x.base.pct_lower_60 != null; })[0];
+    if (!b) { e.textContent = 'no ride has data at this time'; return; }
+    e.appendChild(document.createTextNode(b.r.ride + ', lower on '));
+    e.appendChild(mark(String(b.base.pct_lower_60), 'profile', 'pct_lower_60', 'key', b.base.key));
+    e.appendChild(document.createTextNode('% of days'));
+  });
+
+  dash.draw('places', function (sel) {
+    var P = ensurePos();
+    if (!P) { sel.replaceChildren(); return; }
+    var opts = P.map(function (p) { return new Option(p.name, p.entity_id); });
+    if (AK.pos && !AK.pos.id) opts.unshift(new Option(AK.pos.gps ? 'My GPS position' : 'Point tapped on the map', ''));
+    sel.replaceChildren.apply(sel, opts); sel.value = AK.pos ? (AK.pos.id || '') : '';
+    sel.onchange = function () {
+      var p = P.filter(function (x) { return x.entity_id === sel.value; })[0]; if (!p) return;
+      AK.pos = {id: p.entity_id, lat: +p.lat, lon: +p.lon}; AK.posPark = AK.park; GEO.picked = true; redraw();
+    };
+  });
+
+  dash.draw('gpsnote', function (e) {
+    e.textContent = GEO.state === 'asking' ? 'Waiting for your location.'
+      : GEO.state === 'on' ? (GEO.picked ? 'GPS is paused because you picked a place. Press Use my location to resume.' : 'Using your GPS position, accurate to about ' + GEO.acc + ' m.')
+      : GEO.state === 'far' ? 'GPS puts you about ' + Math.round(GEO.far / 1000) + ' km from the nearest park, so the place chosen above is used.'
+      : GEO.state === 'denied' ? 'Location is not allowed for this page. Allow it in your browser settings, or pick a place above.'
+      : GEO.state === 'none' ? 'This browser cannot give a location, so pick a place above.' : '';
+  });
+
+  dash.draw('lastpoll', function (e) {
+    var L = rows('live'); e.replaceChildren();
+    if (!L || !L.length || !L[0].last_poll_park_time) { e.textContent = '—'; return; }
+    var s = el('span', null, L[0].last_poll_park_time); s.setAttribute('data-source', 'live'); s.setAttribute('data-field', 'last_poll_park_time'); s.setAttribute('data-row', '0'); e.appendChild(s);
+  });
+
+  dash.draw('rides', function (box) {
+    var st = dash.data('rides').status, sp = dash.data('profile').status;
+    box.classList.toggle('dash-skeleton', st === 'loading' || sp === 'loading');
+    var p = plan(); box.replaceChildren();
+    if (!p) { if (st === 'error' || sp === 'error') box.textContent = 'The ride list could not load its data.'; return; }
+    p.forEach(function (x) {
+      var c = el('div', 'ak-ride'), top = el('div', 'ak-ride-top');
+      top.appendChild(el('span', 'ak-ride-name', x.r.ride));
+      top.appendChild(el('span', 'ak-chip' + (x.v === 'fall' ? ' ak-chip-fall' : x.v === 'rise' ? ' ak-chip-rise' : ''),
+        x.v === 'fall' ? 'Likely to fall' : x.v === 'rise' ? 'Likely to rise' : x.v === 'flat' ? 'No clear direction' : 'No data at this time'));
+      c.appendChild(top);
+      var stats = el('div', 'ak-stats');
+      var s1 = el('div', 'ak-stat'); s1.appendChild(el('span', null, 'Posted now')); var b1 = el('b');
+      if (AK.now && x.live && x.live.status === 'OPERATING' && x.live.standby_wait != null) b1.appendChild(mark(String(x.live.standby_wait), 'live', 'standby_wait', 'entity_id', x.live.entity_id));
+      else b1.textContent = AK.now && x.live && x.live.status && x.live.status !== 'OPERATING' ? 'Closed' : '—';
+      s1.appendChild(b1); stats.appendChild(s1);
+      var s2 = el('div', 'ak-stat'); s2.appendChild(el('span', null, 'Usual at ' + fmt(AK.t))); var b2 = el('b');
+      if (x.base) b2.appendChild(mark(num(x.base.median_wait), 'profile', 'median_wait', 'key', x.base.key)); else b2.textContent = '—';
+      s2.appendChild(b2); stats.appendChild(s2);
+      var s3 = el('div', 'ak-stat'); s3.appendChild(el('span', null, 'Walk')); s3.appendChild(el('b', null, x.walk == null ? '—' : Math.max(1, Math.round(x.walk)) + ' min')); stats.appendChild(s3);
+      c.appendChild(stats);
+      if (x.base && x.base.pct_lower_60 != null) {
+        var l = el('p', 'ak-line'); l.appendChild(document.createTextNode('An hour later it was lower on '));
+        var a = el('b'); a.appendChild(mark(String(x.base.pct_lower_60), 'profile', 'pct_lower_60', 'key', x.base.key)); l.appendChild(a);
+        l.appendChild(document.createTextNode('% of days and higher on '));
+        var h2 = el('b'); h2.appendChild(mark(String(x.base.pct_higher_60), 'profile', 'pct_higher_60', 'key', x.base.key)); l.appendChild(h2);
+        l.appendChild(document.createTextNode('% (' + (x.h ? 'history to 2021, ' : 'last week, ')));
+        l.appendChild(mark(String(x.base.days_60), 'profile', 'days_60', 'key', x.base.key)); l.appendChild(document.createTextNode(' days).'));
+        c.appendChild(l);
+      }
+      if (x.h && x.w && x.w.days_60 != null) {
+        var l2 = el('p', 'ak-line'); l2.appendChild(document.createTextNode('Last week: lower on '));
+        var k = el('b'); k.appendChild(mark(String(x.w.lower_60_days), 'profile', 'lower_60_days', 'key', x.w.key)); l2.appendChild(k);
+        l2.appendChild(document.createTextNode(' of ')); l2.appendChild(mark(String(x.w.days_60), 'profile', 'days_60', 'key', x.w.key));
+        l2.appendChild(document.createTextNode(' days, usual wait ')); var u = el('b'); u.appendChild(mark(num(x.w.median_wait), 'profile', 'median_wait', 'key', x.w.key)); l2.appendChild(u);
+        l2.appendChild(document.createTextNode(' min.')); c.appendChild(l2);
+      }
+      if (x.d != null) {
+        var l3 = el('p', 'ak-line'); l3.appendChild(document.createTextNode('About ' + Math.round(x.d / 10) * 10 + ' m away.'));
+        if (x.arr) { l3.appendChild(document.createTextNode(' Usual wait when you arrive at ' + x.arr.slot + ': ')); var w2 = el('b'); w2.appendChild(mark(num(x.arr.median_wait), 'profile', 'median_wait', 'key', x.arr.key)); l3.appendChild(w2); l3.appendChild(document.createTextNode(' min.')); }
+        c.appendChild(l3);
+      }
+      box.appendChild(c);
+    });
+  });
+
+  dash.draw('map', function (box) {
+    var p = plan(), P = parkPlaces(); box.replaceChildren();
+    if (!p || !P || !P.length) { return; }
+    var W = Math.max(260, Math.floor(box.clientWidth || 320)), H = Math.round(Math.min(W * 0.95, 520)), pad = 26;
+    var lats = P.map(function (q) { return +q.lat; }).sort(d3.ascending), cap = AK.park === 'AK' ? d3.quantile(lats, 0.9) + 0.0012 : Infinity;
+    var pts = P.map(function (q) { return {lat: +q.lat, lon: +q.lon}; }).filter(function (q) { return q.lat <= cap; });
+    var k = Math.cos(d3.mean(pts, function (q) { return q.lat; }) * Math.PI / 180);
+    var xe = d3.extent(pts, function (q) { return q.lon * k; }), ye = d3.extent(pts, function (q) { return q.lat; });
+    var s = Math.min((W - 2 * pad) / (xe[1] - xe[0]), (H - 2 * pad) / (ye[1] - ye[0]));
+    var ox = pad + (W - 2 * pad - (xe[1] - xe[0]) * s) / 2, oy = pad + (H - 2 * pad - (ye[1] - ye[0]) * s) / 2;
+    var X = function (lon) { return Math.max(8, Math.min(W - 8, ox + (lon * k - xe[0]) * s)); }, Y = function (lat) { return Math.max(8, Math.min(H - 8, oy + (ye[1] - lat) * s)); };
+    var svg = svgEl('svg', {viewBox: '0 0 ' + W + ' ' + H, width: W, height: H, role: 'img', 'aria-label': 'Map of ' + p.length + ' rides in this park and your position'}, box);
+    svgEl('rect', {class: 'ak-frame', x: 1, y: 1, width: W - 2, height: H - 2, rx: 8}, svg);
+    var hit = svgEl('rect', {x: 0, y: 0, width: W, height: H, fill: 'transparent'}, svg);
+    hit.style.cursor = 'crosshair';
+    hit.addEventListener('click', function (ev) {
+      var r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * W / r.width, py = (ev.clientY - r.top) * H / r.height;
+      AK.pos = {id: '', lat: ye[1] - (py - oy) / s, lon: ((px - ox) / s + xe[0]) / k}; AK.posPark = AK.park; GEO.picked = true; redraw();
+    });
+    P.forEach(function (q) { var c = svgEl('circle', {cx: X(+q.lon), cy: Y(+q.lat), r: 1.5, 'pointer-events': 'none'}, svg); c.style.fill = 'var(--cds-chart-muted)'; });
+    var placed = [];
+    var label = function (x, y, text, bold) {
+      var w = text.length * 6.1, h = 13, opts = [[x + 9, y - 6], [x - 9 - w, y - 6], [x - w / 2, y - 21], [x - w / 2, y + 9]];
+      for (var i = 0; i < opts.length; i++) {
+        var a = opts[i][0], b = opts[i][1];
+        if (a < 3 || a + w > W - 3 || b < 3 || b + h > H - 3) continue;
+        if (placed.some(function (q) { return a < q.x + q.w + 2 && a + w + 2 > q.x && b < q.y + q.h && b + h > q.y; })) continue;
+        placed.push({x: a, y: b, w: w, h: h});
+        var t = svgEl('text', {class: 'ak-lbl', x: a, y: b + 10}, svg); t.textContent = text; if (bold) t.style.fontWeight = '500';
+        return;
+      }
+    };
+    if (AK.pos) {
+      var ux = X(AK.pos.lon), uy = Y(AK.pos.lat);
+      p.forEach(function (x) { if (x.v === 'fall') { var ln = svgEl('line', {x1: ux, y1: uy, x2: X(+x.r.lon), y2: Y(+x.r.lat), 'stroke-width': 1.5, 'stroke-dasharray': '3 4', 'pointer-events': 'none'}, svg); ln.style.stroke = 'var(--color-ok)'; } });
+      var you = svgEl('circle', {cx: ux, cy: uy, r: 7, fill: 'none', 'stroke-width': 2.5, 'pointer-events': 'none'}, svg); you.style.stroke = 'var(--color-fg)';
+      label(ux, uy, 'You', true);
+    }
+    p.forEach(function (x) {
+      var c = svgEl('circle', {cx: X(+x.r.lon), cy: Y(+x.r.lat), r: 6, 'stroke-width': 2, 'pointer-events': 'none'}, svg);
+      c.style.fill = x.v === 'fall' ? 'var(--color-ok)' : x.v === 'rise' ? 'var(--color-warn)' : 'var(--color-fg-muted)'; c.style.stroke = 'var(--color-panel)';
+    });
+    p.forEach(function (x) { label(X(+x.r.lon), Y(+x.r.lat), x.r.ride + (x.walk == null ? '' : ' · ' + Math.max(1, Math.round(x.walk)) + ' min')); });
+  });
+
+  dash.draw('ridepick', function (sel) {
+    var R = rows('rides'), C = rows('components');
+    if (!R) { sel.replaceChildren(); return; }
+    var have = new Set((C || []).map(function (c) { return c.ride_id; }));
+    var list = R.filter(function (r) { return r.park === AK.park && (!C || have.has(r.id)); });
+    if (!AK.ride || !list.some(function (r) { return r.id === AK.ride; })) AK.ride = list.length ? list[0].id : null;
+    sel.replaceChildren.apply(sel, list.map(function (r) { return new Option(r.ride + (+r.open === 1 ? '' : ' (closed)'), r.id); }));
+    sel.value = AK.ride || '';
+    sel.onchange = function () { AK.ride = sel.value; dash.draw('fft'); };
+  });
+
+  function fftChart(box, d, small) {
+    var n = d.length;
+    var read = el('p', 'ak-read', 'Touch the chart to read values.'); read.setAttribute('aria-live', 'polite'); box.appendChild(read);
+    var W = Math.max(260, Math.floor(box.clientWidth || 320)), L = 34, Rm = 8, T = 8, PH = small ? 96 : 150, S0 = PH + 32, SH = small ? 52 : 70, H = S0 + SH + 26;
+    var mx = Math.max(10, Math.ceil(d3.max(d, function (r) { return Math.max(+r.average_wait, +r.over_2h); }) / 10) * 10);
+    var bm = Math.max(1, Math.ceil(d3.max(d, function (r) { return Math.max(Math.abs(+r.from_40_to_120), Math.abs(+r.from_15_to_40)); })));
+    var x = function (m) { return L + (W - L - Rm) * (m - 540) / 480; }, y = function (v) { return T + PH - PH * v / mx; }, yb = function (v) { return S0 + SH / 2 - (SH / 2) * v / bm; };
+    var svg = svgEl('svg', {viewBox: '0 0 ' + W + ' ' + H, width: W, height: H, role: 'img',
+      'aria-label': 'Average posted wait from 9:00 to 17:00, from ' + Math.round(+d[0].average_wait) + ' to ' + Math.round(+d[n - 1].average_wait) + ' minutes, highest ' + Math.round(d3.max(d, function (r) { return +r.average_wait; })) + ', with its FFT components'}, box);
+    [0, mx / 2, mx].forEach(function (v) { svgEl('line', {class: v ? 'ak-grid' : 'ak-axis', x1: L, x2: W - Rm, y1: y(v), y2: y(v)}, svg); var t = svgEl('text', {class: 'ak-tick', x: L - 5, y: y(v) + 4, 'text-anchor': 'end'}, svg); t.textContent = Math.round(v); });
+    svgEl('line', {class: 'ak-axis', x1: L, x2: W - Rm, y1: yb(0), y2: yb(0)}, svg);
+    [bm, -bm].forEach(function (v) { var t = svgEl('text', {class: 'ak-tick', x: L - 5, y: yb(v) + 4, 'text-anchor': 'end'}, svg); t.textContent = (v > 0 ? '+' : '-') + bm; });
+    [540, 660, 780, 900, 1020].forEach(function (m, i) { var t = svgEl('text', {class: 'ak-tick', x: x(m), y: H - 6, 'text-anchor': i === 0 ? 'start' : i === 4 ? 'end' : 'middle'}, svg); t.textContent = fmt(m); });
+    var path = function (f, ys) { return d.map(function (r, i) { return (i ? 'L' : 'M') + x(+r.minute).toFixed(1) + ',' + ys(+r[f]).toFixed(1); }).join(''); };
+    var a = svgEl('path', {d: path('average_wait', y), fill: 'none', 'stroke-width': 1.5}, svg); a.style.stroke = 'var(--color-fg-muted)';
+    var b = svgEl('path', {d: path('over_2h', y), fill: 'none', 'stroke-width': 2, 'stroke-linejoin': 'round'}, svg); b.style.stroke = dash.colors[0];
+    var c = svgEl('path', {d: path('from_40_to_120', yb), fill: 'none', 'stroke-width': 2, 'stroke-linejoin': 'round'}, svg); c.style.stroke = dash.colors[1];
+    var e = svgEl('path', {d: path('from_15_to_40', yb), fill: 'none', 'stroke-width': 2, 'stroke-dasharray': '4 3', 'stroke-linejoin': 'round'}, svg); e.style.stroke = dash.colors[2];
+    if (AK.t >= 540 && AK.t <= 1020) {
+      var nl = svgEl('line', {x1: x(AK.t), x2: x(AK.t), y1: T, y2: S0 + SH, 'stroke-width': 1.5, 'stroke-dasharray': '6 4'}, svg); nl.style.stroke = 'var(--color-fg)';
+      var nt = svgEl('text', {class: 'ak-lbl', x: Math.min(Math.max(x(AK.t), L + 14), W - Rm - 14), y: T + 10, 'text-anchor': 'middle'}, svg); nt.textContent = AK.now ? 'now' : fmt(AK.t);
+    }
+    var cur = svgEl('line', {y1: T, y2: S0 + SH, class: 'ak-axis', visibility: 'hidden'}, svg);
+    var hit = svgEl('rect', {x: L, y: 0, width: W - L - Rm, height: S0 + SH, fill: 'transparent'}, svg);
+    var mv = function (ev) {
+      var r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * W / r.width, i = Math.max(0, Math.min(n - 1, Math.round((px - L) / (W - L - Rm) * (n - 1)))), q = d[i];
+      cur.setAttribute('x1', x(+q.minute)); cur.setAttribute('x2', x(+q.minute)); cur.setAttribute('visibility', 'visible');
+      var sg = function (v) { return (v > 0 ? '+' : '') + (+v).toFixed(1); };
+      read.textContent = q.time + ' · average ' + Math.round(+q.average_wait) + ' · slow ' + (+q.over_2h).toFixed(1) + ' · 40–120 min ' + sg(q.from_40_to_120) + ' · 15–40 min ' + sg(q.from_15_to_40);
+    };
+    hit.addEventListener('pointermove', mv); hit.addEventListener('pointerdown', mv);
+  }
+
+  dash.draw('fft', function (box) {
+    var C = rows('components'); box.replaceChildren();
+    if (!C) { if (dash.data('components').status === 'error') box.textContent = 'The chart could not load its data.'; return; }
+    var d = C.filter(function (c) { return c.ride_id === AK.ride; }).sort(function (a, b) { return a.minute - b.minute; });
+    if (!d.length) { box.appendChild(el('p', 'ak-sub', 'Pick a ride to see its components.')); return; }
+    fftChart(box, d, false);
+  });
+
+  dash.draw('fftall', function (grid) {
+    var C = rows('components'), R = rows('rides'); grid.replaceChildren();
+    if (!C || !R) { if (dash.data('components').status === 'error') grid.textContent = 'The charts could not load their data.'; return; }
+    var cells = [];
+    R.filter(function (r) { return r.park === AK.park; }).forEach(function (r) {
+      var d = C.filter(function (c) { return c.ride_id === r.id; }).sort(function (a, b) { return a.minute - b.minute; });
+      if (!d.length) return;
+      var cell = el('div', 'ak-fftcell'); cell.appendChild(el('p', 'ak-fftname', r.ride + (+r.open === 1 ? '' : ' (closed)'))); cell.appendChild(el('p', 'ak-sub', r.data));
+      grid.appendChild(cell); cells.push([cell, d]);
+    });
+    cells.forEach(function (c) { var holder = el('div'); c[0].appendChild(holder); fftChart(holder, c[1], true); });
+  });
+
+  dash.draw('bands', function (tb) {
+    var B = rows('bands'); tb.replaceChildren(); if (!B) return;
+    var cell = function (tr, text, num) { var td = el('td', num ? 'ak-num' : null, text); tr.appendChild(td); };
+    B.filter(function (r) { return r.park === AK.park; }).forEach(function (r) {
+      var tr = document.createElement('tr'); tr.setAttribute('data-key', r.ride_id);
+      cell(tr, r.ride); cell(tr, r.source); cell(tr, String(r.pct_over_2h), true); cell(tr, String(r.pct_40_to_120), true); cell(tr, String(r.pct_15_to_40), true);
+      cell(tr, String(r.typical_size_15_to_40), true); cell(tr, String(r.pct_same_time_over_2h), true); cell(tr, r.shape_match_last_week == null ? '—' : String(r.shape_match_last_week), true);
+      tb.appendChild(tr);
+    });
+  });
+
+  dash.onData(function () {
+    headline();
+    var st = dash.data('live').status, ok = st === 'ok';
+    document.querySelectorAll('.ak-live-on').forEach(function (p) { p.hidden = !ok; });
+    document.querySelectorAll('.ak-live-off').forEach(function (p) { p.hidden = ok || st === 'loading'; });
+  });
+
+  document.querySelectorAll('#ak-time').forEach(function (i) {
+    i.addEventListener('input', function () { AK.now = false; AK.t = +i.value; syncControls(); redraw(); });
+  });
+  document.querySelectorAll('#ak-now').forEach(function (b) {
+    b.addEventListener('click', function () { AK.now = true; AK.t = slotOf(parkNow()); syncControls(); redraw(); });
+  });
+  document.querySelectorAll('#ak-park').forEach(function (p) {
+    p.addEventListener('change', function () { AK.park = p.value; AK.ride = null; GEO.parkPicked = true; if (!(AK.pos && AK.pos.gps)) AK.pos = null; syncControls(); redraw(); });
+  });
+  function nearestPark(lat, lon) {
+    var R = rows('rides'), best = null; if (!R) return null;
+    PARKS.forEach(function (pk) {
+      var rs = R.filter(function (r) { return r.park === pk; }); if (!rs.length) return;
+      var d = dist({lat: lat, lon: lon}, {lat: d3.mean(rs, function (r) { return +r.lat; }), lon: d3.mean(rs, function (r) { return +r.lon; })});
+      if (!best || d < best.d) best = {park: pk, d: d};
+    });
+    return best;
+  }
+  function onFix(g) {
+    var lat = g.coords.latitude, lon = g.coords.longitude, n = nearestPark(lat, lon);
+    GEO.acc = Math.round(g.coords.accuracy);
+    if (n && n.d <= 2500) {
+      GEO.state = 'on';
+      if (!GEO.picked) {
+        if (!GEO.parkPicked && AK.park !== n.park) { AK.park = n.park; AK.ride = null; }
+        AK.pos = {id: '', gps: true, lat: lat, lon: lon};
+      }
+    } else {
+      GEO.state = 'far'; GEO.far = n ? n.d : 0;
+      if (AK.pos && AK.pos.gps) AK.pos = null;
+    }
+    syncControls(); redraw();
+  }
+  document.querySelectorAll('#ak-gps').forEach(function (b) {
+    if (window.AK_STANDALONE) b.hidden = false;
+    b.addEventListener('click', function () {
+      GEO.picked = false; GEO.parkPicked = false;
+      if (!navigator.geolocation) { GEO.state = 'none'; syncControls(); redraw(); return; }
+      if (GEO.watch != null) { syncControls(); redraw(); return; }
+      GEO.state = 'asking'; syncControls(); redraw();
+      GEO.watch = navigator.geolocation.watchPosition(onFix, function (err) {
+        GEO.state = err && err.code === 1 ? 'denied' : (GEO.state === 'on' ? 'on' : 'none');
+        if (err && err.code === 1) GEO.watch = null;
+        syncControls(); redraw();
+      }, {enableHighAccuracy: true, maximumAge: 15000, timeout: 30000});
+    });
+  });
+  document.querySelectorAll('#fft-all-rides').forEach(function (d) { d.addEventListener('toggle', function () { if (d.open) dash.draw('fftall'); }); });
+  document.querySelectorAll('#ak-refresh').forEach(function (b) { b.addEventListener('click', function () { dash.refresh('live'); }); });
+  document.querySelectorAll('.ak-sw-slow').forEach(function (e) { e.style.borderTopColor = dash.colors[0]; });
+  document.querySelectorAll('.ak-sw-mid').forEach(function (e) { e.style.borderTopColor = dash.colors[1]; });
+  document.querySelectorAll('.ak-sw-fast').forEach(function (e) { e.style.borderTopColor = dash.colors[2]; });
+  syncControls();
+
+  dash.draw('clock', {
+    mount: function (e) {
+      var tick = function () {
+        var m = parkNow(); e.textContent = fmt(m);
+        if (AK.now && slotOf(m) !== AK.t) { AK.t = slotOf(m); syncControls(); redraw(); }
+      };
+      tick(); return setInterval(tick, 20000);
+    },
+    update: function () {},
+    unmount: function (e, id) { clearInterval(id); }
+  });
+})();
+</script>
+<script>AK_BOOT();</script>
+</body>
+</html>
