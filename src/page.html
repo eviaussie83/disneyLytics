@@ -55,6 +55,16 @@
 .ak-dot-rise{background:var(--color-warn)}
 .ak-dot-you{background:transparent;border:2px solid var(--color-fg)}
 .ak-dot-now{background:var(--color-fg)}
+.ak-netctl{display:flex;flex-wrap:wrap;gap:var(--cds-gap-md) var(--cds-gap-lg);align-items:flex-end;min-width:0}
+.ak-netlist{display:flex;flex-direction:column;gap:6px;min-width:0}
+.ak-netlist:empty{display:none}
+.ak-lbl-halo{paint-order:stroke;stroke:var(--color-panel);stroke-width:3px;stroke-linejoin:round}
+.ak-net-h{margin:6px 0 0;font-weight:var(--cds-font-weight-medium)}
+.ak-net-ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.ak-net-ul li{display:flex;gap:12px;justify-content:space-between;align-items:baseline;padding:5px 0;border-bottom:1px solid var(--color-border-line)}
+.ak-net-name{min-width:0}
+.ak-net-r{font-variant-numeric:tabular-nums;color:var(--color-fg-muted);white-space:nowrap}
+.ak-net-clear{align-self:flex-start;margin-top:4px}
 .ak-alerts{display:flex;flex-direction:column;gap:6px;border-left:3px solid var(--color-ok);padding-left:var(--cds-gap-md)}
 .ak-alerts:empty{display:none}
 .ak-alert-h{margin:0;font-weight:var(--cds-font-weight-medium);color:var(--color-ok)}
@@ -174,6 +184,29 @@
     </div>
   </section>
 
+  <section class="ak-card" id="today-network" data-embeddable>
+    <h2 class="ak-h">Which waits have moved together today</h2>
+    <p class="ak-sub">A line joins two rides in this park whose posted waits have risen and fallen together today, or in opposite directions. Rides sit near their GPS positions. Tap a ride to see what it moves with.</p>
+    <div class="ak-netctl">
+      <label class="ak-ctl">Compare
+        <select class="dash-select" id="ak-netmode">
+          <option value="raw" selected>Today's waits</option>
+          <option value="resid">Today's waits minus the usual day</option>
+        </select>
+      </label>
+      <label class="ak-ctl">Weakest link to draw
+        <span class="ak-range"><input type="range" id="ak-netmin" min="0.3" max="0.9" step="0.05" value="0.5"><output data-draw="netmin" for="ak-netmin">0.50</output></span>
+      </label>
+    </div>
+    <p class="ak-sub" data-draw="netnote" data-source="today rides">—</p>
+    <div class="ak-mapbox" data-draw="net" data-source="today rides components"></div>
+    <ul class="ak-legend" aria-label="Network legend">
+      <li><span class="ak-sw ak-sw-pos"></span>Move together</li>
+      <li><span class="ak-sw ak-sw-dash ak-sw-neg"></span>Move in opposite directions</li>
+    </ul>
+    <div class="ak-netlist" data-draw="netlist" data-source="today rides components"></div>
+  </section>
+
   <details class="ak-card ak-details" id="notes">
     <summary>What the numbers rest on</summary>
     <ul class="ak-notes">
@@ -186,6 +219,7 @@
       <li>FFT components cover each ride's usual opening hours, averaged over days that ran that whole window. The table of band shares still uses 9:00 to 17:00.</li>
       <li>The FFT track on a ride is the part of its average day that moves slower than two hours, the only part that keeps its clock time from day to day. The day average is the mean of that average day, and the dot is the wait posted now.</li>
       <li>An alert means the wait posted now is more than 0.5 standard deviations below the ride's FFT track for this time of day. The standard deviation is the spread across days at that time, from the same days as the track, and is never taken as less than 5 minutes because waits are posted in 5-minute steps. For most rides it rests on three to six days.</li>
+      <li>The network at the bottom uses only today's posted waits from the once-a-minute collector, read every 5 minutes since 7:00 park time. Each pair's number is the correlation of the two rides' waits over the times both were posting, and a pair needs two hours in common. "Minus the usual day" subtracts each ride's FFT track first, so what is left is how today differs from usual. One day is little data: a link shows what happened today, not a dependable relationship.</li>
       <li>DINOSAUR and Splash Mountain are closed and appear only in the FFT views.</li>
     </ul>
   </details>
@@ -206,11 +240,23 @@ dash.loader('live', {
     });
   }
 });
+dash.loader('today', {
+  description: 'Reads the rows out of the text that Supabase returns.',
+  fn: function (a) {
+    var answer = a.answer;
+    var m = typeof answer === 'string' ? answer.match(/^<untrusted-data-[^>]+>\n([\s\S]*)\n<\/untrusted-data-/m) : null;
+    if (!m) throw new Error(typeof answer === 'string' ? answer.slice(0, 200) : 'Supabase returned no rows');
+    return JSON.parse(m[1]).map(function (r) {
+      return {entity_id: String(r.entity_id), park: r.park == null ? null : String(r.park), feed_name: String(r.feed_name),
+        start_minute: Number(r.start_minute), step_minutes: Number(r.step_minutes), waits: String(r.waits == null ? '' : r.waits), points: Number(r.points)};
+    });
+  }
+});
 </script>
 
 <script>
 (function () {
-  var DROP = 5, SDMIN = 5, ZALERT = 0.5, FT = 3.28084, DETOUR = 1.4, SPEED = 75, TMIN = 435, TMAX = 1320;
+  var NETMIN = 24, DROP = 5, SDMIN = 5, ZALERT = 0.5, FT = 3.28084, DETOUR = 1.4, SPEED = 75, TMIN = 435, TMAX = 1320;
   var NS = 'http://www.w3.org/2000/svg';
   function parkNow() {
     var p = new Intl.DateTimeFormat('en-US', {timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit', hour12: false}).formatToParts(new Date()), o = {};
@@ -311,7 +357,7 @@ dash.loader('live', {
     document.querySelectorAll('.ak-head-fall').forEach(function (e) { e.hidden = none; });
     document.querySelectorAll('.ak-head-none').forEach(function (e) { e.hidden = !none; });
   }
-  function redraw() { headline(); ['when', 'best', 'bestnone', 'alerts', 'places', 'rides', 'map', 'ridepick', 'fft', 'fftall', 'bands', 'gpsnote'].forEach(function (n) { dash.draw(n); }); }
+  function redraw() { headline(); ['when', 'best', 'bestnone', 'alerts', 'places', 'rides', 'map', 'ridepick', 'fft', 'fftall', 'bands', 'gpsnote'].forEach(function (n) { dash.draw(n); }); drawNet(); }
   function syncControls() {
     document.querySelectorAll('#ak-time').forEach(function (i) { i.value = AK.t; });
     document.querySelectorAll('#ak-now').forEach(function (b) { b.setAttribute('aria-pressed', AK.now ? 'true' : 'false'); });
@@ -652,8 +698,138 @@ dash.loader('live', {
     });
   });
 
+  // ---- today's correlation network ----
+  var NET = {mode: 'raw', min: 0.5, auto: true, sel: null}, ncache = null;
+  function netData() {
+    var T = rows('today'), R = rows('rides'); if (!T || !R) return null;
+    var C = rows('components');
+    if (ncache && ncache.T === T && ncache.park === AK.park && ncache.mode === NET.mode && ncache.C === C) return ncache.v;
+    var byEnt = new Map(); R.forEach(function (r) { if (+r.open === 1 && r.park === AK.park) byEnt.set(r.entity_id, r); });
+    var nodes = [], first = null;
+    T.forEach(function (t) {
+      var r = byEnt.get(t.entity_id); if (!r) return;
+      var raw = String(t.waits).split(',').map(function (v) { return v === '' ? NaN : +v; }), m0 = +t.start_minute, st = +t.step_minutes || 5;
+      var fin = raw.filter(function (v) { return !isNaN(v); }); if (fin.length < NETMIN || d3.deviation(fin) === 0) return;   // a wait that never changed has no correlation
+      var w = raw;
+      if (NET.mode === 'resid') { w = raw.map(function (v, i) { var u = trackAt(r.id, m0 + i * st); return isNaN(v) || !u ? NaN : v - u.s; }); if (w.filter(function (v) { return !isNaN(v); }).length < NETMIN) return; }
+      raw.forEach(function (v, i) { if (!isNaN(v) && (first == null || m0 + i * st < first)) first = m0 + i * st; });
+      nodes.push({r: r, w: w});
+    });
+    var pairs = [];
+    for (var i = 0; i < nodes.length; i++) for (var j = i + 1; j < nodes.length; j++) {
+      var a = nodes[i].w, b = nodes[j].w, n = 0, sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0, L = Math.min(a.length, b.length);
+      for (var k = 0; k < L; k++) { var x = a[k], y = b[k]; if (isNaN(x) || isNaN(y)) continue; n++; sa += x; sb += y; saa += x * x; sbb += y * y; sab += x * y; }
+      if (n < NETMIN) continue;
+      var va = saa - sa * sa / n, vb = sbb - sb * sb / n; if (va <= 1e-9 || vb <= 1e-9) continue;
+      pairs.push({a: nodes[i].r, b: nodes[j].r, r: (sab - sa * sb / n) / Math.sqrt(va * vb), n: n});
+    }
+    pairs.sort(function (p, q) { return Math.abs(q.r) - Math.abs(p.r); });
+    ncache = {T: T, C: C, park: AK.park, mode: NET.mode, v: {nodes: nodes.map(function (q) { return q.r; }), pairs: pairs, first: first}};
+    return ncache.v;
+  }
+  function netMin(d) {
+    if (NET.auto && d) { var c = d.pairs.length > 30 ? Math.abs(d.pairs[30].r) : 0; NET.min = Math.min(0.9, Math.max(0.5, Math.ceil(c * 20 + 1e-9) / 20)); }
+    return NET.min;
+  }
+  function topOf(d, id) { return d.pairs.filter(function (p) { return p.a.id === id || p.b.id === id; }).slice(0, 6); }
+  var r2 = function (v) { return (v < 0 ? '−' : '') + Math.abs(v).toFixed(2); };
+
+  dash.draw('netmin', function (e) { e.textContent = netMin(netData()).toFixed(2); });
+
+  dash.draw('netnote', function (e) {
+    var st = dash.data('today').status, d = netData();
+    if (!d) { e.textContent = st === 'loading' ? 'Loading today\'s waits.' : st === 'ok' ? '—' : 'Today\'s waits are not available right now, so there is no network to draw.'; return; }
+    if (!d.pairs.length) { e.textContent = 'Not enough of today\'s waits yet for this park. Two rides need two hours of posted waits in common.'; return; }
+    var min = netMin(d), shown = d.pairs.filter(function (p) { return Math.abs(p.r) >= min; }), neg = shown.filter(function (p) { return p.r < 0; }).length;
+    e.textContent = 'Since ' + fmt(d.first) + ' today: ' + d.nodes.length + ' rides and ' + d.pairs.length + ' pairs. ' + shown.length + (shown.length === 1 ? ' pair is' : ' pairs are') + ' at ' + min.toFixed(2) + ' or stronger' + (neg ? ', ' + neg + ' in opposite directions' : '') + '.' + (NET.auto && min > 0.5 ? ' The cutoff was raised to keep the picture readable.' : '');
+  });
+
+  dash.draw('net', function (box) {
+    box.replaceChildren();
+    var d = netData(); if (!d || !d.pairs.length) return;
+    var W = Math.max(260, Math.floor(box.clientWidth || 320)), pad = 34, NETLOW = netMin(d);
+    var k = Math.cos(d3.mean(d.nodes, function (q) { return +q.lat; }) * Math.PI / 180);
+    var xe = d3.extent(d.nodes, function (q) { return +q.lon * k; }), ye = d3.extent(d.nodes, function (q) { return +q.lat; });
+    var H = Math.round(Math.max(260, Math.min(560, (W - 2 * pad) * (ye[1] - ye[0]) / Math.max(1e-9, xe[1] - xe[0]) + 2 * pad)));
+    var s = Math.min((W - 2 * pad) / Math.max(1e-9, xe[1] - xe[0]), (H - 2 * pad) / Math.max(1e-9, ye[1] - ye[0]));
+    var ox = pad + (W - 2 * pad - (xe[1] - xe[0]) * s) / 2, oy = pad + (H - 2 * pad - (ye[1] - ye[0]) * s) / 2;
+    var P = new Map(); d.nodes.forEach(function (q) { P.set(q.id, {q: q, x: ox + (+q.lon * k - xe[0]) * s, y: oy + (ye[1] - +q.lat) * s, deg: 0}); });
+    // nudge rides that sit on top of each other apart, so each can be seen and tapped
+    var N = Array.from(P.values()), gap = 22;
+    for (var it = 0; it < 80; it++) for (var i = 0; i < N.length; i++) for (var j = i + 1; j < N.length; j++) {
+      var dx = N[j].x - N[i].x, dy = N[j].y - N[i].y, dd = Math.sqrt(dx * dx + dy * dy);
+      if (dd >= gap) continue;
+      if (dd < 0.01) { dx = Math.cos(i * 2.4 + j); dy = Math.sin(i * 2.4 + j); dd = 1; }
+      var push = (gap - dd) / 2;
+      N[i].x -= dx / dd * push; N[i].y -= dy / dd * push; N[j].x += dx / dd * push; N[j].y += dy / dd * push;
+      [N[i], N[j]].forEach(function (n) { n.x = Math.max(12, Math.min(W - 12, n.x)); n.y = Math.max(12, Math.min(H - 12, n.y)); });
+    }
+    var sel = NET.sel && P.has(NET.sel) ? NET.sel : null, mine = sel ? topOf(d, sel) : [];
+    var links = d.pairs.filter(function (p) { return Math.abs(p.r) >= NETLOW || mine.indexOf(p) >= 0; });   // a picked ride's six strongest pairs are always drawn
+    links.forEach(function (p) { P.get(p.a.id).deg++; P.get(p.b.id).deg++; });
+    var svg = svgEl('svg', {viewBox: '0 0 ' + W + ' ' + H, width: W, height: H, role: 'img',
+      'aria-label': 'Network of ' + d.nodes.length + ' rides with ' + links.length + ' links between rides whose waits moved together or in opposite directions today'}, box);
+    svgEl('rect', {class: 'ak-frame', x: 1, y: 1, width: W - 2, height: H - 2, rx: 8}, svg);
+    links.slice().reverse().forEach(function (p) {
+      var a = P.get(p.a.id), b = P.get(p.b.id), on = !sel || p.a.id === sel || p.b.id === sel;
+      var ln = svgEl('line', {x1: a.x, y1: a.y, x2: b.x, y2: b.y, 'stroke-width': (1 + 3.5 * Math.max(0, Math.abs(p.r) - NETLOW) / Math.max(0.05, 1 - NETLOW)).toFixed(1), 'stroke-linecap': 'round', 'pointer-events': 'none'}, svg);
+      ln.style.stroke = p.r >= 0 ? dash.colors[0] : dash.colors[1]; ln.style.opacity = on ? (sel ? 0.95 : 0.6) : 0.06;
+      if (p.r < 0) ln.setAttribute('stroke-dasharray', '5 4');
+    });
+    var near = new Set(); if (sel) links.forEach(function (p) { if (p.a.id === sel) near.add(p.b.id); if (p.b.id === sel) near.add(p.a.id); });
+    N.forEach(function (n) {
+      var on = !sel || n.q.id === sel || near.has(n.q.id);
+      var c = svgEl('circle', {cx: n.x, cy: n.y, r: n.q.id === sel ? 8 : 6, 'stroke-width': 2, 'pointer-events': 'none'}, svg);
+      c.style.fill = n.deg ? 'var(--color-fg)' : 'var(--cds-chart-muted)'; c.style.stroke = 'var(--color-panel)'; c.style.opacity = on ? 1 : 0.35;
+    });
+    var placed = N.filter(function (n) { return !sel || n.q.id === sel || near.has(n.q.id); }).map(function (n) { return {x: n.x - 7, y: n.y - 7, w: 14, h: 14}; });
+    var label = function (n, bold) {
+      var text = n.q.ride, w = text.length * 6.1 + (bold ? 6 : 0), h = 13, opts = [[n.x + 10, n.y - 6], [n.x - 10 - w, n.y - 6], [n.x - w / 2, n.y - 22], [n.x - w / 2, n.y + 10], [n.x + 8, n.y - 20], [n.x - 8 - w, n.y - 20], [n.x + 8, n.y + 8], [n.x - 8 - w, n.y + 8]];
+      for (var i = 0; i < opts.length; i++) {
+        var a = Math.max(3, Math.min(W - 3 - w, opts[i][0])), b = opts[i][1];
+        if (b < 3 || b + h > H - 3) continue;
+        if (placed.some(function (q) { return a < q.x + q.w + 2 && a + w + 2 > q.x && b < q.y + q.h && b + h > q.y; })) continue;
+        placed.push({x: a, y: b, w: w, h: h});
+        var t = svgEl('text', {class: 'ak-lbl ak-lbl-halo', x: a, y: b + 10, 'pointer-events': 'none'}, svg); t.textContent = text; if (bold) t.style.fontWeight = '600';
+        return;
+      }
+    };
+    // the picked ride and its partners are named first, then the best-connected rides, as far as names fit
+    var order = N.slice().sort(function (a, b) { return (b.q.id === sel) - (a.q.id === sel) || near.has(b.q.id) - near.has(a.q.id) || b.deg - a.deg; });
+    order.forEach(function (n) { if (!sel || n.q.id === sel || near.has(n.q.id)) label(n, n.q.id === sel); });
+    N.forEach(function (n) {
+      var hit = svgEl('circle', {cx: n.x, cy: n.y, r: 13, fill: 'transparent'}, svg); hit.style.cursor = 'pointer';
+      var tt = svgEl('title', {}, hit); tt.textContent = n.q.ride;
+      hit.addEventListener('click', function () { NET.sel = NET.sel === n.q.id ? null : n.q.id; dash.draw('net'); dash.draw('netlist'); });
+    });
+  });
+
+  dash.draw('netlist', function (box) {
+    box.replaceChildren();
+    var d = netData(); if (!d || !d.pairs.length) return;
+    var sel = NET.sel ? d.nodes.filter(function (q) { return q.id === NET.sel; })[0] : null;
+    var row = function (ul, name, p) {
+      var li = el('li'); li.appendChild(el('span', 'ak-net-name', name)); li.appendChild(el('span', 'ak-net-r', r2(p.r))); ul.appendChild(li);
+    };
+    if (sel) {
+      var mine = topOf(d, sel.id);
+      box.appendChild(el('p', 'ak-net-h', sel.ride + ' has moved most with'));
+      var ul = el('ul', 'ak-net-ul'); mine.forEach(function (p) { row(ul, p.a.id === sel.id ? p.b.ride : p.a.ride, p); }); box.appendChild(ul);
+      var opp = d.pairs.filter(function (p) { return (p.a.id === sel.id || p.b.id === sel.id) && p.r < 0; })[0];
+      if (opp && mine.indexOf(opp) < 0) { box.appendChild(el('p', 'ak-net-h', 'Most opposite')); var u2 = el('ul', 'ak-net-ul'); row(u2, opp.a.id === sel.id ? opp.b.ride : opp.a.ride, opp); box.appendChild(u2); }
+      var clr = el('button', 'ak-btn ak-net-clear', 'Show all rides'); clr.type = 'button';
+      clr.addEventListener('click', function () { NET.sel = null; dash.draw('net'); dash.draw('netlist'); }); box.appendChild(clr);
+      return;
+    }
+    var pos = d.pairs.filter(function (p) { return p.r > 0; }).slice(0, 6), neg = d.pairs.filter(function (p) { return p.r < 0; }).slice(0, 3);
+    if (pos.length) { box.appendChild(el('p', 'ak-net-h', 'Moved together most today')); var u = el('ul', 'ak-net-ul'); pos.forEach(function (p) { row(u, p.a.ride + ' and ' + p.b.ride, p); }); box.appendChild(u); }
+    if (neg.length) { box.appendChild(el('p', 'ak-net-h', 'Moved most in opposite directions')); var v = el('ul', 'ak-net-ul'); neg.forEach(function (p) { row(v, p.a.ride + ' and ' + p.b.ride, p); }); box.appendChild(v); }
+  });
+  function drawNet() { var m = netMin(netData()); document.querySelectorAll('#ak-netmin').forEach(function (i) { i.value = m; }); ['netmin', 'netnote', 'net', 'netlist'].forEach(function (n) { dash.draw(n); }); }
+
   dash.onData(function () {
     headline();
+    var nm = netMin(netData()); document.querySelectorAll('#ak-netmin').forEach(function (i) { i.value = nm; });
     var st = dash.data('live').status, ok = st === 'ok';
     document.querySelectorAll('.ak-live-on').forEach(function (p) { p.hidden = !ok; });
     document.querySelectorAll('.ak-live-off').forEach(function (p) { p.hidden = ok || st === 'loading'; });
@@ -666,7 +842,7 @@ dash.loader('live', {
     b.addEventListener('click', function () { AK.now = true; AK.t = slotOf(parkNow()); syncControls(); redraw(); });
   });
   document.querySelectorAll('#ak-park').forEach(function (p) {
-    p.addEventListener('change', function () { AK.park = p.value; AK.ride = null; AK.open = null; GEO.parkPicked = true; if (!(AK.pos && AK.pos.gps)) AK.pos = null; syncControls(); redraw(); });
+    p.addEventListener('change', function () { AK.park = p.value; AK.ride = null; AK.open = null; NET.sel = null; NET.auto = true; GEO.parkPicked = true; if (!(AK.pos && AK.pos.gps)) AK.pos = null; syncControls(); redraw(); });
   });
   function nearestPark(lat, lon) {
     var R = rows('rides'), best = null; if (!R) return null;
@@ -707,6 +883,10 @@ dash.loader('live', {
     });
   });
   document.querySelectorAll('#fft-all-rides').forEach(function (d) { d.addEventListener('toggle', function () { if (d.open) dash.draw('fftall'); }); });
+  document.querySelectorAll('#ak-netmode').forEach(function (m) { m.addEventListener('change', function () { NET.mode = m.value; NET.auto = true; drawNet(); }); });
+  document.querySelectorAll('#ak-netmin').forEach(function (i) { i.addEventListener('input', function () { NET.auto = false; NET.min = +i.value; drawNet(); }); });
+  document.querySelectorAll('.ak-sw-pos').forEach(function (e) { e.style.borderTopColor = dash.colors[0]; });
+  document.querySelectorAll('.ak-sw-neg').forEach(function (e) { e.style.borderTopColor = dash.colors[1]; });
   document.querySelectorAll('#ak-refresh').forEach(function (b) { b.addEventListener('click', function () { dash.refresh('live'); }); });
   document.querySelectorAll('.ak-sw-slow').forEach(function (e) { e.style.borderTopColor = dash.colors[0]; });
   document.querySelectorAll('.ak-sw-mid').forEach(function (e) { e.style.borderTopColor = dash.colors[1]; });
