@@ -222,7 +222,7 @@ body{margin:0;background:var(--color-bg);color:var(--color-fg)}
       <li>A line counts as falling when the projection drops at least 5 minutes over the half hour after you arrive and, an hour after that time, past days were lower more often than higher. Rising is the mirror of that. Everything else is steady.</li>
       <li>FFT components cover each ride's usual opening hours, averaged over days that ran that whole window. The table of band shares still uses 9:00 to 17:00.</li>
       <li>The FFT track on a ride is the part of its average day that moves slower than two hours, the only part that keeps its clock time from day to day. The day average is the mean of that average day, and the dot is the wait posted now.</li>
-      <li>An alert means the wait posted now is more than 1 standard deviation below the ride's FFT track for this time of day. The standard deviation is the spread across days at that time, from the same days as the track, and is never taken as less than 5 minutes because waits are posted in 5-minute steps. For most rides it rests on three to six days.</li>
+      <li>An alert means the wait posted now is more than 0.5 standard deviations below the ride's FFT track for this time of day. The standard deviation is the spread across days at that time, from the same days as the track, and is never taken as less than 5 minutes because waits are posted in 5-minute steps. For most rides it rests on three to six days.</li>
       <li>DINOSAUR and Splash Mountain are closed and appear only in the FFT views.</li>
     </ul>
   </details>
@@ -294,7 +294,7 @@ dash.loader('live', {
 </script>
 <script>
 (function () {
-  var DROP = 5, SDMIN = 5, ZALERT = 1, DETOUR = 1.4, SPEED = 75, TMIN = 435, TMAX = 1320;
+  var DROP = 5, SDMIN = 5, ZALERT = 0.5, DETOUR = 1.4, SPEED = 75, TMIN = 435, TMAX = 1320;
   var NS = 'http://www.w3.org/2000/svg';
   function parkNow() {
     var p = new Intl.DateTimeFormat('en-US', {timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit', hour12: false}).formatToParts(new Date()), o = {};
@@ -426,7 +426,7 @@ dash.loader('live', {
     box.replaceChildren();
     var p = plan(); if (!p || !AK.now || dash.data('live').status !== 'ok') return;
     var a = p.filter(function (x) { return x.alert; }).sort(function (q, r) { return q.z - r.z; });
-    if (!a.length) { box.appendChild(el('p', 'ak-alert-none', 'No ride here is more than 1 standard deviation below its usual wait right now.')); return; }
+    if (!a.length) { box.appendChild(el('p', 'ak-alert-none', 'No ride here is more than ' + ZALERT + ' standard deviations below its usual wait right now.')); return; }
     box.appendChild(el('p', 'ak-alert-h', a.length === 1 ? '1 ride is well below its usual wait right now' : a.length + ' rides are well below their usual wait right now'));
     a.slice(0, 5).forEach(function (x) {
       var b = el('button', 'ak-alert'); b.type = 'button';
