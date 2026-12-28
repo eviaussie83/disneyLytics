@@ -49,7 +49,7 @@ def stats(A,min_days):
     for s in range(0,NM,15):
         w=A[:,s]; ok=~np.isnan(w)
         if ok.sum()<min_days: continue
-        r=dict(slot=f'{(M0+s)//60}:{(M0+s)%60:02d}',minute=M0+s,days=int(ok.sum()),median_wait=float(np.median(w[ok])))
+        r=dict(slot=f'{(M0+s)//60}:{(M0+s)%60:02d}',minute=M0+s,days=int(ok.sum()),median_wait=float(np.median(w[ok])),mean_wait=round(float(w[ok].mean()),1))
         if s+60<NM:
             v=A[:,s+60]; b=ok&~np.isnan(v)
             if b.sum()>=min_days: r.update(days_60=int(b.sum()),lower_60_days=int((v[b]<w[b]).sum()),pct_lower_60=round(100*float((v[b]<w[b]).mean())),pct_higher_60=round(100*float((v[b]>w[b]).mean())),median_change_60=float(np.median(v[b]-w[b])))

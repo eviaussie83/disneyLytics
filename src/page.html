@@ -69,8 +69,8 @@
   <header class="ak-head">
     <h1 class="ak-title" id="title">Disney World wait planner</h1>
     <p class="ak-clock" id="park-clock">Park time<b data-draw="clock">—</b></p>
-    <p class="ak-lede ak-head-fall" id="headline">Most likely to have a shorter wait an hour from <span data-draw="when">—</span>: <b data-draw="best" data-source="profile">—</b>.</p>
-    <p class="ak-lede ak-head-none" id="headline-none" hidden>No ride is likely to have a shorter wait an hour from <span data-draw="when">—</span>. The best of them is <b data-draw="best" data-source="profile">—</b>.</p>
+    <p class="ak-lede ak-head-fall" id="headline">Best to head for, with its line falling as you arrive: <b data-draw="best" data-source="profile live">—</b>.</p>
+    <p class="ak-lede ak-head-none" id="headline-none" hidden>No line is projected to be falling as you would arrive. <b data-draw="bestnone" data-source="profile live">—</b></p>
   </header>
 
   <section class="ak-controls" id="controls" aria-label="Park, time and place">
@@ -92,8 +92,8 @@
   <p class="ak-sub ak-gps-note" id="gps-note" data-draw="gpsnote" hidden></p>
 
   <section class="ak-card" id="rides" data-embeddable>
-    <h2 class="ak-h">Where waits are likely to fall</h2>
-    <p class="ak-sub">For each ride at the chosen time: how often its posted wait was lower or higher an hour later, the usual wait, and the walk from where you are. Rides most likely to fall come first.</p>
+    <h2 class="ak-h">Where to head so the line is falling when you arrive</h2>
+    <p class="ak-sub">Each ride is judged at the time you would reach it on foot. The projected wait takes the wait posted now and moves it by the usual change between now and your arrival. Rides whose line is falling as you arrive come first, ordered by walk plus projected wait.</p>
     <p class="ak-sub ak-live-on" hidden>Posted waits come from the once-a-minute collector, last polled at <b data-draw="lastpoll" data-source="live">—</b> park time. <button type="button" class="ak-btn" id="ak-refresh">Refresh</button></p>
     <p class="ak-sub ak-live-off" hidden>Live posted waits are not loaded, so this list shows usual waits only.</p>
     <div class="ak-list dash-skeleton" data-draw="rides" data-source="rides profile live"></div>
@@ -104,9 +104,9 @@
     <p class="ak-sub">Each dot is a ride at its GPS position. Tap anywhere on the map to set where you are. At Animal Kingdom, Conservation Station is reached by train and is drawn at the top edge.</p>
     <div class="ak-mapbox" data-draw="map" data-source="rides places profile"></div>
     <ul class="ak-legend" aria-label="Map legend">
-      <li><span class="ak-dot ak-dot-fall"></span>Likely to fall</li>
-      <li><span class="ak-dot ak-dot-rise"></span>Likely to rise</li>
-      <li><span class="ak-dot"></span>No clear direction</li>
+      <li><span class="ak-dot ak-dot-fall"></span>Falling as you arrive</li>
+      <li><span class="ak-dot ak-dot-rise"></span>Rising as you arrive</li>
+      <li><span class="ak-dot"></span>Steady or no data</li>
       <li><span class="ak-dot ak-dot-you"></span>You</li>
     </ul>
   </section>
@@ -165,6 +165,8 @@
       <li>The long history is old. "Match with last week" compares a ride's old daily shape with last week's: 1 means the same shape. Where the match is low the ride runs differently now, so lean on its last-week line.</li>
       <li>Only movement slower than about two hours repeats at the same clock time from day to day. Faster movement has a typical size but no timing, so the app predicts with past odds at this time of day, not with the fast components.</li>
       <li>Walking time assumes paths 1.4 times the straight-line distance at 75 metres a minute.</li>
+      <li>The projected wait starts from the wait posted now and moves it by the usual change for that time of day: the average wait at the later time divided by the average wait now, capped between a third and three times. When you pick a time other than now, it is the average wait alone. Projections are rounded to 5 minutes and are estimates, not forecasts of today.</li>
+      <li>A line counts as falling when the projection drops at least 5 minutes over the half hour after you arrive and, an hour after that time, past days were lower more often than higher. Rising is the mirror of that. Everything else is steady.</li>
       <li>DINOSAUR and Splash Mountain are closed and appear only in the FFT views.</li>
     </ul>
   </details>
@@ -189,7 +191,7 @@ dash.loader('live', {
 
 <script>
 (function () {
-  var FALL = 55, GAP = 15, DETOUR = 1.4, SPEED = 75, TMIN = 435, TMAX = 1320;
+  var DROP = 5, DETOUR = 1.4, SPEED = 75, TMIN = 435, TMAX = 1320;
   var NS = 'http://www.w3.org/2000/svg';
   function parkNow() {
     var p = new Intl.DateTimeFormat('en-US', {timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit', hour12: false}).formatToParts(new Date()), o = {};
@@ -221,11 +223,6 @@ dash.loader('live', {
     var m = new Map(); P.forEach(function (r) { m.set(r.key, r); });
     pcache = {P: P, m: m}; return m;
   }
-  function verdict(p) {
-    if (!p || p.pct_lower_60 == null) return 'none';
-    var lo = +p.pct_lower_60, hi = +p.pct_higher_60;
-    return lo >= FALL && lo - hi >= GAP ? 'fall' : hi >= FALL && hi - lo >= GAP ? 'rise' : 'flat';
-  }
   function parkPlaces() { var P = rows('places'); return P ? P.filter(function (p) { return p.park === AK.park; }) : null; }
   function ensurePos() {
     var P = parkPlaces();
@@ -236,31 +233,64 @@ dash.loader('live', {
     return P;
   }
   function num(v) { return String(+v); }
+  function clockNow() { return AK.now ? Math.max(TMIN, Math.min(TMAX + 14, parkNow())) : AK.t; }
   function plan() {
     ensurePos();
     var R = rows('rides'), idx = profIndex(); if (!R || !idx) return null;
     var L = rows('live'), live = new Map(); (L || []).forEach(function (r) { live.set(r.entity_id, r); });
+    var t0 = clockNow();
     var out = R.filter(function (r) { return +r.open === 1 && r.park === AK.park; }).map(function (r) {
-      var h = idx.get(r.id + '-history-' + AK.t), w = idx.get(r.id + '-week-' + AK.t), base = h || w || null;
-      var d = AK.pos ? dist(AK.pos, {lat: +r.lat, lon: +r.lon}) * DETOUR : null, walk = d == null ? null : d / SPEED;
-      var at = walk == null ? null : Math.round((AK.t + walk) / 15) * 15;
-      var arr = at == null ? null : (idx.get(r.id + '-' + (h ? 'history' : 'week') + '-' + at) || null);
-      return {r: r, h: h, w: w, base: base, v: verdict(base), d: d, walk: walk, arr: arr, live: live.get(r.entity_id) || null};
+      var h = idx.get(r.id + '-history-' + AK.t), w = idx.get(r.id + '-week-' + AK.t), base = h || w || null, src = h ? 'history' : 'week';
+      var at = function (m) { return idx.get(r.id + '-' + src + '-' + Math.round(m / 15) * 15) || null; };
+      // usual wait at any minute: the average for that time of day, read between the two nearest quarter hours
+      var usual = function (m) {
+        var a = idx.get(r.id + '-' + src + '-' + Math.floor(m / 15) * 15), b = idx.get(r.id + '-' + src + '-' + Math.ceil(m / 15) * 15);
+        if (!a || !b) return a ? +a.mean_wait : b ? +b.mean_wait : null;
+        var f = (m % 15) / 15; return +a.mean_wait * (1 - f) + +b.mean_wait * f;
+      };
+      var lv = live.get(r.entity_id) || null, posted = AK.now && lv && lv.status === 'OPERATING' && lv.standby_wait != null ? +lv.standby_wait : null;
+      var shut = AK.now && lv && lv.status && lv.status !== 'OPERATING';
+      // projected wait: today's posted wait moved by the usual change between now and then
+      var u0 = usual(t0);
+      var raw = function (m) {
+        var u = usual(m); if (u == null) return null;
+        if (posted == null || u0 == null || u0 <= 0) return u;
+        return posted * Math.max(0.33, Math.min(3, u / u0));
+      };
+      var proj = function (m) { var v = raw(m); return v == null ? null : Math.round(v / 5) * 5; };
+      var d = AK.pos ? dist(AK.pos, {lat: +r.lat, lon: +r.lon}) * DETOUR : null, walk = d == null ? null : Math.max(1, Math.round(d / SPEED));
+      var x = {r: r, h: h, w: w, base: base, src: src, d: d, walk: walk, live: lv, posted: posted, shut: shut, v: 'none'};
+      if (walk == null || shut) return x;
+      x.arrive = t0 + walk; x.arr = at(x.arrive); x.arrW = x.arr && h ? (idx.get(r.id + '-week-' + Math.round(x.arrive / 15) * 15) || null) : null;
+      x.pArr = proj(x.arrive); x.pAfter = proj(x.arrive + 30);
+      if (x.pArr != null) {
+        x.total = walk + x.pArr;
+        // falling: the projection drops over the half hour after you arrive, and past days agree
+        var a0 = raw(x.arrive), a1 = raw(x.arrive + 30), change = a1 == null ? null : a1 - a0;
+        var lo = x.arr && x.arr.pct_lower_60 != null ? +x.arr.pct_lower_60 : null, hi = lo == null ? null : +x.arr.pct_higher_60;
+        x.v = change == null ? 'flat' : change <= -DROP && (lo == null || lo > hi) ? 'fall' : change >= DROP && (lo == null || hi > lo) ? 'rise' : 'flat';
+        // the lowest projected wait on arrival if you set off later, within two hours
+        x.later = null;
+        for (var dl = 15; dl <= 120; dl += 15) {
+          var q = proj(t0 + dl + walk);
+          if (q != null && q <= x.pArr - DROP && (!x.later || q < x.later.wait)) x.later = {leave: t0 + dl, arrive: t0 + dl + walk, wait: q};
+        }
+      }
+      return x;
     });
+    var rank = {fall: 0, flat: 1, rise: 2, none: 3};
     out.sort(function (a, b) {
-      var sa = a.base && a.base.pct_lower_60 != null ? a.base.pct_lower_60 - a.base.pct_higher_60 : -999;
-      var sb = b.base && b.base.pct_lower_60 != null ? b.base.pct_lower_60 - b.base.pct_higher_60 : -999;
-      return sb - sa || String(a.r.ride).localeCompare(String(b.r.ride));
+      return rank[a.v] - rank[b.v] || (a.total == null ? 9999 : a.total) - (b.total == null ? 9999 : b.total) || String(a.r.ride).localeCompare(String(b.r.ride));
     });
     return out;
   }
+
   function headline() {
-    var p = plan(), b = p ? p.filter(function (x) { return x.base && x.base.pct_lower_60 != null; })[0] : null;
-    var weak = !!b && +b.base.pct_lower_60 < 50;
-    document.querySelectorAll('.ak-head-fall').forEach(function (e) { e.hidden = weak; });
-    document.querySelectorAll('.ak-head-none').forEach(function (e) { e.hidden = !weak; });
+    var p = plan(), none = !!p && p.length > 0 && !p.some(function (x) { return x.v === 'fall'; });
+    document.querySelectorAll('.ak-head-fall').forEach(function (e) { e.hidden = none; });
+    document.querySelectorAll('.ak-head-none').forEach(function (e) { e.hidden = !none; });
   }
-  function redraw() { headline(); ['when', 'best', 'places', 'rides', 'map', 'ridepick', 'fft', 'fftall', 'bands', 'gpsnote'].forEach(function (n) { dash.draw(n); }); }
+  function redraw() { headline(); ['when', 'best', 'bestnone', 'places', 'rides', 'map', 'ridepick', 'fft', 'fftall', 'bands', 'gpsnote'].forEach(function (n) { dash.draw(n); }); }
   function syncControls() {
     document.querySelectorAll('#ak-time').forEach(function (i) { i.value = AK.t; });
     document.querySelectorAll('#ak-now').forEach(function (b) { b.setAttribute('aria-pressed', AK.now ? 'true' : 'false'); });
@@ -271,13 +301,20 @@ dash.loader('live', {
   dash.draw('when', function (e) { e.textContent = AK.now ? 'now' : fmt(AK.t); });
 
   dash.draw('best', function (e) {
-    var p = plan(); e.replaceChildren();
+    var p = plan();
     if (!p) { e.textContent = '—'; return; }
-    var b = p.filter(function (x) { return x.base && x.base.pct_lower_60 != null; })[0];
+    var b = p.filter(function (x) { return x.pArr != null; })[0];
     if (!b) { e.textContent = 'no ride has data at this time'; return; }
-    e.appendChild(document.createTextNode(b.r.ride + ', lower on '));
-    e.appendChild(mark(String(b.base.pct_lower_60), 'profile', 'pct_lower_60', 'key', b.base.key));
-    e.appendChild(document.createTextNode('% of days'));
+    e.textContent = b.r.ride + ', a ' + b.walk + ' minute walk, about ' + b.pArr + ' minutes when you arrive at ' + fmt(b.arrive);
+  });
+
+  dash.draw('bestnone', function (e) {
+    var p = plan();
+    if (!p) { e.textContent = '—'; return; }
+    var L = p.filter(function (x) { return x.later; }).sort(function (a, b) { return (b.pArr - b.later.wait) - (a.pArr - a.later.wait) || a.later.leave - b.later.leave; })[0];
+    if (L) { e.textContent = 'The biggest drop ahead is ' + L.r.ride + ': set off at ' + fmt(L.later.leave) + ' to arrive at ' + fmt(L.later.arrive) + ', about ' + L.later.wait + ' minutes instead of ' + L.pArr + '.'; return; }
+    var b = p.filter(function (x) { return x.pArr != null; })[0];
+    e.textContent = b ? 'The quickest ride overall is ' + b.r.ride + ', a ' + b.walk + ' minute walk, about ' + b.pArr + ' minutes when you arrive at ' + fmt(b.arrive) + '.' : 'No ride has data at this time.';
   });
 
   dash.draw('places', function (sel) {
@@ -311,43 +348,43 @@ dash.loader('live', {
     box.classList.toggle('dash-skeleton', st === 'loading' || sp === 'loading');
     var p = plan(); box.replaceChildren();
     if (!p) { if (st === 'error' || sp === 'error') box.textContent = 'The ride list could not load its data.'; return; }
+    var stat = function (parent, label, node) { var s = el('div', 'ak-stat'); s.appendChild(el('span', null, label)); var b = el('b'); if (typeof node === 'string') b.textContent = node; else b.appendChild(node); s.appendChild(b); parent.appendChild(s); };
     p.forEach(function (x) {
       var c = el('div', 'ak-ride'), top = el('div', 'ak-ride-top');
       top.appendChild(el('span', 'ak-ride-name', x.r.ride));
       top.appendChild(el('span', 'ak-chip' + (x.v === 'fall' ? ' ak-chip-fall' : x.v === 'rise' ? ' ak-chip-rise' : ''),
-        x.v === 'fall' ? 'Likely to fall' : x.v === 'rise' ? 'Likely to rise' : x.v === 'flat' ? 'No clear direction' : 'No data at this time'));
+        x.shut ? 'Closed right now' : x.v === 'fall' ? 'Falling as you arrive' : x.v === 'rise' ? 'Rising as you arrive' : x.v === 'flat' ? 'Steady as you arrive' : 'No data at this time'));
       c.appendChild(top);
       var stats = el('div', 'ak-stats');
-      var s1 = el('div', 'ak-stat'); s1.appendChild(el('span', null, 'Posted now')); var b1 = el('b');
-      if (AK.now && x.live && x.live.status === 'OPERATING' && x.live.standby_wait != null) b1.appendChild(mark(String(x.live.standby_wait), 'live', 'standby_wait', 'entity_id', x.live.entity_id));
-      else b1.textContent = AK.now && x.live && x.live.status && x.live.status !== 'OPERATING' ? 'Closed' : '—';
-      s1.appendChild(b1); stats.appendChild(s1);
-      var s2 = el('div', 'ak-stat'); s2.appendChild(el('span', null, 'Usual at ' + fmt(AK.t))); var b2 = el('b');
-      if (x.base) b2.appendChild(mark(num(x.base.median_wait), 'profile', 'median_wait', 'key', x.base.key)); else b2.textContent = '—';
-      s2.appendChild(b2); stats.appendChild(s2);
-      var s3 = el('div', 'ak-stat'); s3.appendChild(el('span', null, 'Walk')); s3.appendChild(el('b', null, x.walk == null ? '—' : Math.max(1, Math.round(x.walk)) + ' min')); stats.appendChild(s3);
+      stat(stats, AK.now ? 'Posted now' : 'Usual at ' + fmt(AK.t), x.posted != null ? mark(String(x.posted), 'live', 'standby_wait', 'entity_id', x.live.entity_id)
+        : (!AK.now && x.base ? mark(num(x.base.median_wait), 'profile', 'median_wait', 'key', x.base.key) : '—'));
+      stat(stats, 'Walk', x.walk == null ? '—' : x.walk + ' min');
+      stat(stats, x.arrive == null ? 'On arrival' : 'Arrive ' + fmt(x.arrive), x.pArr == null ? '—' : 'about ' + x.pArr);
       c.appendChild(stats);
-      if (x.base && x.base.pct_lower_60 != null) {
-        var l = el('p', 'ak-line'); l.appendChild(document.createTextNode('An hour later it was lower on '));
-        var a = el('b'); a.appendChild(mark(String(x.base.pct_lower_60), 'profile', 'pct_lower_60', 'key', x.base.key)); l.appendChild(a);
+      if (x.pArr != null && x.pAfter != null) {
+        c.appendChild(el('p', 'ak-line', 'Half an hour after you arrive the projection is about ' + x.pAfter + ' min.' +
+          (x.later ? ' Lower if you set off at ' + fmt(x.later.leave) + ': arrive ' + fmt(x.later.arrive) + ', about ' + x.later.wait + ' min.' : '')));
+      }
+      if (x.arr && x.arr.pct_lower_60 != null) {
+        var l = el('p', 'ak-line'); l.appendChild(document.createTextNode('At ' + x.arr.slot + ' the usual wait is '));
+        var u0 = el('b'); u0.appendChild(mark(num(x.arr.median_wait), 'profile', 'median_wait', 'key', x.arr.key)); l.appendChild(u0);
+        l.appendChild(document.createTextNode(' min. An hour later it was lower on '));
+        var a = el('b'); a.appendChild(mark(String(x.arr.pct_lower_60), 'profile', 'pct_lower_60', 'key', x.arr.key)); l.appendChild(a);
         l.appendChild(document.createTextNode('% of days and higher on '));
-        var h2 = el('b'); h2.appendChild(mark(String(x.base.pct_higher_60), 'profile', 'pct_higher_60', 'key', x.base.key)); l.appendChild(h2);
+        var h2 = el('b'); h2.appendChild(mark(String(x.arr.pct_higher_60), 'profile', 'pct_higher_60', 'key', x.arr.key)); l.appendChild(h2);
         l.appendChild(document.createTextNode('% (' + (x.h ? 'history to 2021, ' : 'last week, ')));
-        l.appendChild(mark(String(x.base.days_60), 'profile', 'days_60', 'key', x.base.key)); l.appendChild(document.createTextNode(' days).'));
+        l.appendChild(mark(String(x.arr.days_60), 'profile', 'days_60', 'key', x.arr.key)); l.appendChild(document.createTextNode(' days).'));
         c.appendChild(l);
       }
-      if (x.h && x.w && x.w.days_60 != null) {
-        var l2 = el('p', 'ak-line'); l2.appendChild(document.createTextNode('Last week: lower on '));
-        var k = el('b'); k.appendChild(mark(String(x.w.lower_60_days), 'profile', 'lower_60_days', 'key', x.w.key)); l2.appendChild(k);
-        l2.appendChild(document.createTextNode(' of ')); l2.appendChild(mark(String(x.w.days_60), 'profile', 'days_60', 'key', x.w.key));
-        l2.appendChild(document.createTextNode(' days, usual wait ')); var u = el('b'); u.appendChild(mark(num(x.w.median_wait), 'profile', 'median_wait', 'key', x.w.key)); l2.appendChild(u);
-        l2.appendChild(document.createTextNode(' min.')); c.appendChild(l2);
+      if (x.arrW && x.arrW.days_60 != null) {
+        var l2 = el('p', 'ak-line'); l2.appendChild(document.createTextNode('Last week at ' + x.arrW.slot + ': usual wait '));
+        var u = el('b'); u.appendChild(mark(num(x.arrW.median_wait), 'profile', 'median_wait', 'key', x.arrW.key)); l2.appendChild(u);
+        l2.appendChild(document.createTextNode(' min, lower an hour later on '));
+        var k = el('b'); k.appendChild(mark(String(x.arrW.lower_60_days), 'profile', 'lower_60_days', 'key', x.arrW.key)); l2.appendChild(k);
+        l2.appendChild(document.createTextNode(' of ')); l2.appendChild(mark(String(x.arrW.days_60), 'profile', 'days_60', 'key', x.arrW.key));
+        l2.appendChild(document.createTextNode(' days.')); c.appendChild(l2);
       }
-      if (x.d != null) {
-        var l3 = el('p', 'ak-line'); l3.appendChild(document.createTextNode('About ' + Math.round(x.d / 10) * 10 + ' m away.'));
-        if (x.arr) { l3.appendChild(document.createTextNode(' Usual wait when you arrive at ' + x.arr.slot + ': ')); var w2 = el('b'); w2.appendChild(mark(num(x.arr.median_wait), 'profile', 'median_wait', 'key', x.arr.key)); l3.appendChild(w2); l3.appendChild(document.createTextNode(' min.')); }
-        c.appendChild(l3);
-      }
+      if (x.d != null) c.appendChild(el('p', 'ak-line', 'About ' + Math.round(x.d / 10) * 10 + ' m away on foot.'));
       box.appendChild(c);
     });
   });
