@@ -72,12 +72,13 @@ def day_components(A):
     if len(X)<3: return []
     mean=pd.Series(np.nanmean(X,0)).interpolate(limit_area='inside').values
     if not np.isfinite(mean).all(): return []
+    sd=pd.Series(np.nanstd(X,0,ddof=1)).interpolate(limit_direction='both').fillna(0).values      # spread across days at each time of day
     x=np.arange(N); mu=mean.mean(); sl=((mean-mu)*(x-x.mean())).sum()/((x-x.mean())**2).sum(); tr=mu+sl*(x-x.mean()); Y=mean-tr
     F=np.fft.rfft(np.r_[Y,Y[::-1]]); k=np.arange(N+1); per=np.divide(2*N*5,k,out=np.full(N+1,np.inf),where=k>0)
     def rec(m): G2=F.copy(); G2[~m]=0; return np.fft.irfft(G2,n=2*N)[:N]
     c1=tr+rec(per>120); c2=rec((per>40)&(per<=120)); c3=rec((per>=15)&(per<=40))
     t=lambda i: M0+(i+off)*5
-    return [dict(time=f'{t(i)//60}:{t(i)%60:02d}',minute=t(i),average_wait=round(float(mean[i]),1),over_2h=round(float(c1[i]),1),from_40_to_120=round(float(c2[i]),2),from_15_to_40=round(float(c3[i]),2),days=int(len(X))) for i in range(N)]
+    return [dict(time=f'{t(i)//60}:{t(i)%60:02d}',minute=t(i),average_wait=round(float(mean[i]),1),over_2h=round(float(c1[i]),1),from_40_to_120=round(float(c2[i]),2),from_15_to_40=round(float(c3[i]),2),sd_wait=round(float(sd[i]),1),days=int(len(X))) for i in range(N)]
 def components(A):
     rows=day_components(A); a,b=9*60-M0,17*60-M0
     if len(A[(~np.isnan(A[:,a:b:5])).mean(1)>=0.95])<3: return rows,None

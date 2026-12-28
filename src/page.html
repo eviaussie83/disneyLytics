@@ -55,6 +55,14 @@
 .ak-dot-rise{background:var(--color-warn)}
 .ak-dot-you{background:transparent;border:2px solid var(--color-fg)}
 .ak-dot-now{background:var(--color-fg)}
+.ak-alerts{display:flex;flex-direction:column;gap:6px;border-left:3px solid var(--color-ok);padding-left:var(--cds-gap-md)}
+.ak-alerts:empty{display:none}
+.ak-alert-h{margin:0;font-weight:var(--cds-font-weight-medium);color:var(--color-ok)}
+.ak-alert-none{margin:0;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.ak-alert{font:inherit;color:inherit;background:none;border:0;padding:4px 0;margin:0;text-align:left;cursor:pointer;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline;min-height:36px}
+.ak-alert:focus-visible{outline:2px solid var(--color-fg);outline-offset:2px}
+.ak-alert-name{font-weight:var(--cds-font-weight-medium);text-decoration:underline;text-underline-offset:3px}
+.ak-alert-txt{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);font-variant-numeric:tabular-nums}
 .ak-sw{display:inline-block;width:20px;height:0;border-top:3px solid var(--color-fg-muted)}
 .ak-sw-dash{border-top-style:dashed}
 .ak-fftgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:var(--cds-gap-lg);min-height:200px}
@@ -78,6 +86,7 @@
     <p class="ak-clock" id="park-clock">Park time<b data-draw="clock">—</b></p>
     <p class="ak-lede ak-head-fall" id="headline">Best to head for, with its line falling as you arrive: <b data-draw="best" data-source="profile live">—</b>.</p>
     <p class="ak-lede ak-head-none" id="headline-none" hidden>No line is projected to be falling as you would arrive. <b data-draw="bestnone" data-source="profile live">—</b></p>
+    <div class="ak-alerts" id="alerts" data-draw="alerts" data-source="live components rides"></div>
   </header>
 
   <section class="ak-controls" id="controls" aria-label="Park, time and place">
@@ -176,6 +185,7 @@
       <li>A line counts as falling when the projection drops at least 5 minutes over the half hour after you arrive and, an hour after that time, past days were lower more often than higher. Rising is the mirror of that. Everything else is steady.</li>
       <li>FFT components cover each ride's usual opening hours, averaged over days that ran that whole window. The table of band shares still uses 9:00 to 17:00.</li>
       <li>The FFT track on a ride is the part of its average day that moves slower than two hours, the only part that keeps its clock time from day to day. The day average is the mean of that average day, and the dot is the wait posted now.</li>
+      <li>An alert means the wait posted now is more than 1 standard deviation below the ride's FFT track for this time of day. The standard deviation is the spread across days at that time, from the same days as the track, and is never taken as less than 5 minutes because waits are posted in 5-minute steps. For most rides it rests on three to six days.</li>
       <li>DINOSAUR and Splash Mountain are closed and appear only in the FFT views.</li>
     </ul>
   </details>
@@ -200,7 +210,7 @@ dash.loader('live', {
 
 <script>
 (function () {
-  var DROP = 5, DETOUR = 1.4, SPEED = 75, TMIN = 435, TMAX = 1320;
+  var DROP = 5, SDMIN = 5, ZALERT = 1, DETOUR = 1.4, SPEED = 75, TMIN = 435, TMAX = 1320;
   var NS = 'http://www.w3.org/2000/svg';
   function parkNow() {
     var p = new Intl.DateTimeFormat('en-US', {timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit', hour12: false}).formatToParts(new Date()), o = {};
@@ -269,6 +279,8 @@ dash.loader('live', {
       var proj = function (m) { var v = raw(m); return v == null ? null : Math.round(v / 5) * 5; };
       var d = AK.pos ? dist(AK.pos, {lat: +r.lat, lon: +r.lon}) * DETOUR : null, walk = d == null ? null : Math.max(1, Math.round(d / SPEED));
       var x = {r: r, h: h, w: w, base: base, src: src, d: d, walk: walk, live: lv, posted: posted, shut: shut, v: 'none'};
+      var u = posted != null ? trackAt(r.id, t0) : null;
+      if (u) { x.exp = u.s; x.sd = u.sd; x.z = (posted - u.s) / u.sd; x.alert = x.z < -ZALERT; }
       if (walk == null || shut) return x;
       x.arrive = t0 + walk; x.arr = at(x.arrive); x.arrW = x.arr && h ? (idx.get(r.id + '-week-' + Math.round(x.arrive / 15) * 15) || null) : null;
       x.pArr = proj(x.arrive); x.pAfter = proj(x.arrive + 30);
@@ -299,7 +311,7 @@ dash.loader('live', {
     document.querySelectorAll('.ak-head-fall').forEach(function (e) { e.hidden = none; });
     document.querySelectorAll('.ak-head-none').forEach(function (e) { e.hidden = !none; });
   }
-  function redraw() { headline(); ['when', 'best', 'bestnone', 'places', 'rides', 'map', 'ridepick', 'fft', 'fftall', 'bands', 'gpsnote'].forEach(function (n) { dash.draw(n); }); }
+  function redraw() { headline(); ['when', 'best', 'bestnone', 'alerts', 'places', 'rides', 'map', 'ridepick', 'fft', 'fftall', 'bands', 'gpsnote'].forEach(function (n) { dash.draw(n); }); }
   function syncControls() {
     document.querySelectorAll('#ak-time').forEach(function (i) { i.value = AK.t; });
     document.querySelectorAll('#ak-now').forEach(function (b) { b.setAttribute('aria-pressed', AK.now ? 'true' : 'false'); });
@@ -324,6 +336,27 @@ dash.loader('live', {
     if (L) { e.textContent = 'The biggest drop ahead is ' + L.r.ride + ': set off at ' + fmt(L.later.leave) + ' to arrive at ' + fmt(L.later.arrive) + ', about ' + L.later.wait + ' minutes instead of ' + L.pArr + '.'; return; }
     var b = p.filter(function (x) { return x.pArr != null; })[0];
     e.textContent = b ? 'The quickest ride overall is ' + b.r.ride + ', a ' + b.walk + ' minute walk, about ' + b.pArr + ' minutes when you arrive at ' + fmt(b.arrive) + '.' : 'No ride has data at this time.';
+  });
+
+  dash.draw('alerts', function (box) {
+    box.replaceChildren();
+    var p = plan(); if (!p || !AK.now || dash.data('live').status !== 'ok') return;
+    var a = p.filter(function (x) { return x.alert; }).sort(function (q, r) { return q.z - r.z; });
+    if (!a.length) { box.appendChild(el('p', 'ak-alert-none', 'No ride here is more than 1 standard deviation below its usual wait right now.')); return; }
+    box.appendChild(el('p', 'ak-alert-h', a.length === 1 ? '1 ride is well below its usual wait right now' : a.length + ' rides are well below their usual wait right now'));
+    a.slice(0, 5).forEach(function (x) {
+      var b = el('button', 'ak-alert'); b.type = 'button';
+      b.appendChild(el('span', 'ak-alert-name', x.r.ride));
+      var t = el('span', 'ak-alert-txt'); t.appendChild(mark(String(x.posted), 'live', 'standby_wait', 'entity_id', x.live.entity_id));
+      t.appendChild(document.createTextNode(' min now, usual about ' + Math.round(x.exp) + ' · ' + (-x.z).toFixed(1) + ' SD below' + (x.walk == null ? '' : ' · ' + x.walk + ' min walk')));
+      b.appendChild(t);
+      b.addEventListener('click', function () {
+        AK.open = x.r.id; dash.draw('rides');
+        var o = document.querySelector('.ak-ride-btn[aria-expanded="true"]'); if (o) o.scrollIntoView({block: 'start', behavior: 'smooth'});
+      });
+      box.appendChild(b);
+    });
+    if (a.length > 5) box.appendChild(el('p', 'ak-alert-none', 'And ' + (a.length - 5) + ' more, marked in the list below.'));
   });
 
   dash.draw('places', function (sel) {
@@ -365,6 +398,7 @@ dash.loader('live', {
       top.appendChild(el('span', 'ak-ride-name', x.r.ride));
       top.appendChild(el('span', 'ak-chip' + (x.v === 'fall' ? ' ak-chip-fall' : x.v === 'rise' ? ' ak-chip-rise' : ''),
         x.shut ? 'Closed right now' : x.v === 'fall' ? 'Falling as you arrive' : x.v === 'rise' ? 'Rising as you arrive' : x.v === 'flat' ? 'Steady as you arrive' : 'No data at this time'));
+      if (x.alert) top.appendChild(el('span', 'ak-chip ak-chip-fall', (-x.z).toFixed(1) + ' SD below usual'));
       top.appendChild(el('span', 'ak-caret', open ? 'Hide FFT track ▴' : 'FFT track ▾'));
       c.appendChild(top);
       var stats = el('div', 'ak-stats');
@@ -468,6 +502,12 @@ dash.loader('live', {
     }
     return ccache.m.get(id) || [];
   }
+  function trackAt(id, m) {
+    var d = compRows(id); if (!d || !d.length) return null;
+    var first = +d[0].minute, last = +d[d.length - 1].minute; if (m < first || m > last) return null;
+    var i = (m - first) / 5, lo = Math.floor(i), hi = Math.min(d.length - 1, lo + 1), w = i - lo;
+    return {s: +d[lo].over_2h * (1 - w) + +d[hi].over_2h * w, sd: Math.max(SDMIN, +d[lo].sd_wait * (1 - w) + +d[hi].sd_wait * w)};
+  }
   function hourTicks(a, b) {
     var step = 60 * Math.max(1, Math.ceil((b - a) / 60 / 4)), out = [];
     for (var m = Math.ceil(a / step) * step; m <= b; m += step) out.push(m);
@@ -521,7 +561,7 @@ dash.loader('live', {
     var avg = d3.mean(all, function (r) { return +r.average_wait; }), inDay = t0 >= x0 && t0 <= x1;
     var track = function (m) { var i = Math.max(0, Math.min(n - 1, (m - x0) / 5)), lo = Math.floor(i), hi = Math.min(n - 1, lo + 1); return pts[lo].s * (1 - (i - lo)) + pts[hi].s * (i - lo); };
     var l1 = el('p', 'ak-line');
-    if (x.posted != null) { l1.appendChild(document.createTextNode('Posted now ')); var pb = el('b'); pb.appendChild(mark(String(x.posted), 'live', 'standby_wait', 'entity_id', x.live.entity_id)); l1.appendChild(pb); l1.appendChild(document.createTextNode(' min. ')); }
+    if (x.posted != null) { l1.appendChild(document.createTextNode('Posted now ')); var pb = el('b'); pb.appendChild(mark(String(x.posted), 'live', 'standby_wait', 'entity_id', x.live.entity_id)); l1.appendChild(pb); l1.appendChild(document.createTextNode(' min' + (x.exp == null ? '' : ', ' + Math.abs(Math.round(x.posted - x.exp)) + (x.posted < x.exp ? ' below' : ' above') + ' the track (' + Math.abs(x.z).toFixed(1) + ' SD)') + '. ')); }
     l1.appendChild(document.createTextNode('Day average ')); l1.appendChild(el('b', null, String(Math.round(avg)))); l1.appendChild(document.createTextNode(' min (' + (x.r.basis === 'history' ? 'history to 2021, ' : 'last week, ') + all[0].days + ' full days).'));
     box.appendChild(l1);
     if (t0 <= x1) {
