@@ -217,7 +217,7 @@ body{margin:0;background:var(--color-bg);color:var(--color-fg)}
       <li>Fourteen rides have posted waits from 2015 to 2021, and their odds use that history. Every other ride uses only the six days from December 22 to 27, 2026, a holiday week, so its odds are rough.</li>
       <li>The long history is old. "Match with last week" compares a ride's old daily shape with last week's: 1 means the same shape. Where the match is low the ride runs differently now, so lean on its last-week line.</li>
       <li>Only movement slower than about two hours repeats at the same clock time from day to day. Faster movement has a typical size but no timing, so the app predicts with past odds at this time of day, not with the fast components.</li>
-      <li>Walking time assumes paths 1.4 times the straight-line distance at 75 metres a minute.</li>
+      <li>Walking time assumes paths 1.4 times the straight-line distance at 246 feet a minute (2.8 mph).</li>
       <li>The projected wait starts from the wait posted now and moves it by the usual change for that time of day: the average wait at the later time divided by the average wait now, capped between a third and three times. When you pick a time other than now, it is the average wait alone. Projections are rounded to 5 minutes and are estimates, not forecasts of today.</li>
       <li>A line counts as falling when the projection drops at least 5 minutes over the half hour after you arrive and, an hour after that time, past days were lower more often than higher. Rising is the mirror of that. Everything else is steady.</li>
       <li>FFT components cover each ride's usual opening hours, averaged over days that ran that whole window. The table of band shares still uses 9:00 to 17:00.</li>
@@ -294,7 +294,7 @@ dash.loader('live', {
 </script>
 <script>
 (function () {
-  var DROP = 5, SDMIN = 5, ZALERT = 0.5, DETOUR = 1.4, SPEED = 75, TMIN = 435, TMAX = 1320;
+  var DROP = 5, SDMIN = 5, ZALERT = 0.5, FT = 3.28084, DETOUR = 1.4, SPEED = 75, TMIN = 435, TMAX = 1320;
   var NS = 'http://www.w3.org/2000/svg';
   function parkNow() {
     var p = new Intl.DateTimeFormat('en-US', {timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit', hour12: false}).formatToParts(new Date()), o = {};
@@ -457,8 +457,8 @@ dash.loader('live', {
 
   dash.draw('gpsnote', function (e) {
     e.textContent = GEO.state === 'asking' ? 'Waiting for your location.'
-      : GEO.state === 'on' ? (GEO.picked ? 'GPS is paused because you picked a place. Press Use my location to resume.' : 'Using your GPS position, accurate to about ' + GEO.acc + ' m.')
-      : GEO.state === 'far' ? 'GPS puts you about ' + Math.round(GEO.far / 1000) + ' km from the nearest park, so the place chosen above is used.'
+      : GEO.state === 'on' ? (GEO.picked ? 'GPS is paused because you picked a place. Press Use my location to resume.' : 'Using your GPS position, accurate to about ' + Math.round(GEO.acc * FT) + ' ft.')
+      : GEO.state === 'far' ? 'GPS puts you about ' + Math.round(GEO.far / 1609.344).toLocaleString('en-US') + ' miles from the nearest park, so the place chosen above is used.'
       : GEO.state === 'denied' ? 'Location is not allowed for this page. Allow it in your browser settings, or pick a place above.'
       : GEO.state === 'none' ? 'This browser cannot give a location, so pick a place above.' : '';
   });
@@ -514,7 +514,7 @@ dash.loader('live', {
         l2.appendChild(document.createTextNode(' of ')); l2.appendChild(mark(String(x.arrW.days_60), 'profile', 'days_60', 'key', x.arrW.key));
         l2.appendChild(document.createTextNode(' days.')); c.appendChild(l2);
       }
-      if (x.d != null) c.appendChild(el('p', 'ak-line', 'About ' + Math.round(x.d / 10) * 10 + ' m away on foot.'));
+      if (x.d != null) c.appendChild(el('p', 'ak-line', 'About ' + (Math.round(x.d * FT / 50) * 50).toLocaleString('en-US') + ' ft away on foot.'));
       box.appendChild(c);
       if (open) { var day = el('div', 'ak-daybox'); c.appendChild(day); dayChart(day, x); }
     });

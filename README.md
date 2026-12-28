@@ -32,4 +32,4 @@ Live waits come from a Supabase database that polls the ThemeParks.wiki live fee
 
 - Fourteen rides have a long history; the rest rest on six holiday-week days, so their odds are rough until more data accumulates.
 - Posted waits are what the parks display, not measured queue times.
-- Walking time assumes paths 1.4 times the straight-line distance at 75 metres a minute.
+- Walking time assumes paths 1.4 times the straight-line distance at 246 feet a minute (2.8 mph).
