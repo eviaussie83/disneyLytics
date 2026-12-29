@@ -139,44 +139,44 @@
 
   <section class="ak-card" id="fft-components" data-embeddable>
     <h2 class="ak-h">FFT components of an average day</h2>
-    <p class="ak-sub">The average posted wait across the ride's usual opening hours, split by how fast each part moves. The vertical line marks the chosen time.</p>
+    <p class="ak-sub">The average posted wait across the ride's usual opening hours, split into three fluctuations by how fast each moves: long term (slower than 2 hours), medium term (40 to 120 minutes) and short term (15 to 40 minutes). The vertical line marks the chosen time.</p>
     <label class="ak-ctl">Ride
       <select class="dash-select" id="ak-ride" data-draw="ridepick" data-source="rides"></select>
     </label>
     <ul class="ak-legend" aria-label="Chart legend">
       <li><span class="ak-sw"></span>Average wait</li>
-      <li><span class="ak-sw ak-sw-slow"></span>Slower than 2 hours</li>
-      <li><span class="ak-sw ak-sw-mid"></span>40 to 120 minutes</li>
-      <li><span class="ak-sw ak-sw-dash ak-sw-fast"></span>15 to 40 minutes</li>
+      <li><span class="ak-sw ak-sw-slow"></span>Long term</li>
+      <li><span class="ak-sw ak-sw-mid"></span>Medium term</li>
+      <li><span class="ak-sw ak-sw-dash ak-sw-fast"></span>Short term</li>
     </ul>
     <div class="ak-fftbox" data-draw="fft" data-source="components"></div>
   </section>
 
   <details class="ak-card ak-details" id="fft-all-rides" open data-embeddable>
     <summary>FFT components for every ride</summary>
-    <p class="ak-sub">The same split for each ride that has enough full days. Upper curves are the average wait and its slow part. Lower curves are the faster parts, in minutes above or below.</p>
+    <p class="ak-sub">The same split for each ride that has enough full days. Upper curves are the average wait and its long-term fluctuation. Lower curves are the medium-term and short-term fluctuations, in minutes above or below.</p>
     <ul class="ak-legend" aria-label="Chart legend">
       <li><span class="ak-sw"></span>Average wait</li>
-      <li><span class="ak-sw ak-sw-slow"></span>Slower than 2 hours</li>
-      <li><span class="ak-sw ak-sw-mid"></span>40 to 120 minutes</li>
-      <li><span class="ak-sw ak-sw-dash ak-sw-fast"></span>15 to 40 minutes</li>
+      <li><span class="ak-sw ak-sw-slow"></span>Long term</li>
+      <li><span class="ak-sw ak-sw-mid"></span>Medium term</li>
+      <li><span class="ak-sw ak-sw-dash ak-sw-fast"></span>Short term</li>
     </ul>
     <div class="ak-fftgrid" data-draw="fftall" data-source="components rides"></div>
   </details>
 
   <section class="ak-card" id="band-shares" data-embeddable>
-    <h2 class="ak-h">How each ride's day splits by speed</h2>
-    <p class="ak-sub">Share of a typical day's variation in each band, how big the 15 to 40 minute movement is, and how much of the slow shape lands at the same clock time every day.</p>
+    <h2 class="ak-h">How each ride's day splits into long, medium and short term</h2>
+    <p class="ak-sub">Share of a typical day's variation in each fluctuation, how big the short-term movement is, and how much of the long-term shape lands at the same clock time every day.</p>
     <div class="ak-tablewrap">
       <table class="ak-table" data-source="bands" data-row-key="ride_id">
         <thead><tr>
           <th data-field="ride">Ride</th>
           <th data-field="source">Data</th>
-          <th class="ak-num" data-field="pct_over_2h">Slower than 2 h (%)</th>
-          <th class="ak-num" data-field="pct_40_to_120">40–120 min (%)</th>
-          <th class="ak-num" data-field="pct_15_to_40">15–40 min (%)</th>
-          <th class="ak-num" data-field="typical_size_15_to_40">Usual 15–40 min swing (min)</th>
-          <th class="ak-num" data-field="pct_same_time_over_2h">Slow shape at the same time daily (%)</th>
+          <th class="ak-num" data-field="pct_over_2h">Long term (%)</th>
+          <th class="ak-num" data-field="pct_40_to_120">Medium term (%)</th>
+          <th class="ak-num" data-field="pct_15_to_40">Short term (%)</th>
+          <th class="ak-num" data-field="typical_size_15_to_40">Usual short-term swing (min)</th>
+          <th class="ak-num" data-field="pct_same_time_over_2h">Long-term shape at the same time daily (%)</th>
           <th class="ak-num" data-field="shape_match_last_week">Match with last week</th>
         </tr></thead>
         <tbody data-draw="bands"></tbody>
@@ -212,12 +212,12 @@
     <ul class="ak-notes">
       <li>Fourteen rides have posted waits from 2015 to 2021, and their odds use that history. Every other ride uses only the six days from December 22 to 27, 2026, a holiday week, so its odds are rough.</li>
       <li>The long history is old. "Match with last week" compares a ride's old daily shape with last week's: 1 means the same shape. Where the match is low the ride runs differently now, so lean on its last-week line.</li>
-      <li>Only movement slower than about two hours repeats at the same clock time from day to day. Faster movement has a typical size but no timing, so the app predicts with past odds at this time of day, not with the fast components.</li>
+      <li>Only the long-term fluctuation, movement slower than about two hours, repeats at the same clock time from day to day. The medium-term and short-term fluctuations have a typical size but no timing, so the app predicts with past odds at this time of day, not with them.</li>
       <li>Walking time assumes paths 1.4 times the straight-line distance at 246 feet a minute (2.8 mph).</li>
       <li>The projected wait starts from the wait posted now and moves it by the usual change for that time of day: the average wait at the later time divided by the average wait now, capped between a third and three times. When you pick a time other than now, it is the average wait alone. Projections are rounded to 5 minutes and are estimates, not forecasts of today.</li>
       <li>A line counts as falling when the projection drops at least 5 minutes over the half hour after you arrive and, an hour after that time, past days were lower more often than higher. Rising is the mirror of that. Everything else is steady.</li>
       <li>FFT components cover each ride's usual opening hours, averaged over days that ran that whole window. The table of band shares still uses 9:00 to 17:00.</li>
-      <li>The FFT track on a ride is the part of its average day that moves slower than two hours, the only part that keeps its clock time from day to day. The day average is the mean of that average day, and the dot is the wait posted now.</li>
+      <li>The FFT track on a ride is its long-term fluctuation: the part of its average day that moves slower than two hours, and the only part that keeps its clock time from day to day. The day average is the mean of that average day, and the dot is the wait posted now.</li>
       <li>An alert means the wait posted now is more than 0.5 standard deviations below the ride's FFT track for this time of day. The standard deviation is the spread across days at that time, from the same days as the track, and is never taken as less than 5 minutes because waits are posted in 5-minute steps. For most rides it rests on three to six days.</li>
       <li>The network at the bottom uses only today's posted waits from the once-a-minute collector, read every 5 minutes since 7:00 park time. Each pair's number is the correlation of the two rides' waits over the times both were posting, and a pair needs two hours in common. "Minus the usual day" subtracts each ride's FFT track first, so what is left is how today differs from usual. One day is little data: a link shows what happened today, not a dependable relationship. The layout gives every pair an ideal distance of the square root of 2 × (1 − correlation) and relaxes the positions, starting from the park map, until the drawn distances fit those as well as a flat picture can. Rides too close to tap are then nudged apart.</li>
       <li>DINOSAUR and Splash Mountain are closed and appear only in the FFT views.</li>
@@ -590,7 +590,7 @@ dash.loader('today', {
       pts.forEach(function (p) { if (Math.abs(p.m - at) < Math.abs(q.m - at)) q = p; });
       cur.setAttribute('x1', x(q.m)); cur.setAttribute('x2', x(q.m)); cur.setAttribute('visibility', 'visible');
       var sg = function (v) { return (v > 0 ? '+' : '') + (+v).toFixed(1); };
-      read.textContent = fmt(q.m) + ' · ' + o.word.toLowerCase() + ' ' + Math.round(q.a) + ' · slow ' + q.s.toFixed(1) + ' · 40–120 min ' + sg(q.c2) + ' · 15–40 min ' + sg(q.c3);
+      read.textContent = fmt(q.m) + ' · ' + o.word.toLowerCase() + ' ' + Math.round(q.a) + ' · long term ' + q.s.toFixed(1) + ' · medium term ' + sg(q.c2) + ' · short term ' + sg(q.c3);
     };
     hit.addEventListener('pointermove', mv); hit.addEventListener('pointerdown', mv);
   }

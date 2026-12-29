@@ -9,7 +9,7 @@ Unofficial wait-time planner for the four Walt Disney World theme parks. Not aff
 - Shows park time and the current posted wait for each ride.
 - For the chosen time of day, shows how often each ride's posted wait was lower or higher an hour later.
 - Reads your phone's location (after you press **Use my location**) and gives a walking time to each ride.
-- Splits each ride's average day into FFT bands: slower than 2 hours, 40 to 120 minutes, 15 to 40 minutes.
+- Splits each ride's average day into three FFT fluctuations: long term (slower than 2 hours), medium term (40 to 120 minutes) and short term (15 to 40 minutes).
 
 ## Where the data comes from
 
