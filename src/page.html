@@ -55,6 +55,13 @@
 .ak-dot-rise{background:var(--color-warn)}
 .ak-dot-you{background:transparent;border:2px solid var(--color-fg)}
 .ak-dot-now{background:var(--color-fg)}
+.ak-wx{display:flex;flex-direction:column;gap:4px;min-width:0}
+.ak-wx:empty{display:none}
+.ak-wx svg{display:block;max-width:100%;height:auto}
+.ak-wx-now{margin:0}
+.ak-wx-out{margin:0;color:var(--color-fg-muted)}
+.ak-wx-credit{margin:0;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.ak-wx-credit a{color:inherit}
 .ak-netctl{display:flex;flex-wrap:wrap;gap:var(--cds-gap-md) var(--cds-gap-lg);align-items:flex-end;min-width:0}
 .ak-netlist{display:flex;flex-direction:column;gap:6px;min-width:0}
 .ak-netlist:empty{display:none}
@@ -96,7 +103,8 @@
     <p class="ak-clock" id="park-clock">Park time<b data-draw="clock">—</b></p>
     <p class="ak-lede ak-head-fall" id="headline">Best to head for, with its line falling as you arrive: <b data-draw="best" data-source="profile live">—</b>.</p>
     <p class="ak-lede ak-head-none" id="headline-none" hidden>No line is projected to be falling as you would arrive. <b data-draw="bestnone" data-source="profile live">—</b></p>
-    <div class="ak-alerts" id="alerts" data-draw="alerts" data-source="live components rides"></div>
+    <div class="ak-alerts" id="alerts" data-draw="alerts" data-source="live components rides season"></div>
+    <div class="ak-wx" id="weather" data-draw="weather" data-source="weather"></div>
   </header>
 
   <section class="ak-controls" id="controls" aria-label="Park, time and place">
@@ -122,7 +130,7 @@
     <p class="ak-sub">Each ride is judged at the time you would reach it on foot. The projected wait takes the wait posted now and moves it by the usual change between now and your arrival. Rides whose line is falling as you arrive come first, ordered by walk plus projected wait. Tap a ride to see its FFT track for the day, with the wait posted now and its day average.</p>
     <p class="ak-sub ak-live-on" hidden>Posted waits come from the once-a-minute collector, last polled at <b data-draw="lastpoll" data-source="live">—</b> park time. <button type="button" class="ak-btn" id="ak-refresh">Refresh</button></p>
     <p class="ak-sub ak-live-off" hidden>Live posted waits are not loaded, so this list shows usual waits only.</p>
-    <div class="ak-list dash-skeleton" data-draw="rides" data-source="rides profile live components"></div>
+    <div class="ak-list dash-skeleton" data-draw="rides" data-source="rides profile live components season weather"></div>
   </section>
 
   <section class="ak-card" id="park-map" data-embeddable>
@@ -220,6 +228,9 @@
       <li>The FFT track on a ride is its long-term fluctuation: the part of its average day that moves slower than two hours, and the only part that keeps its clock time from day to day. The day average is the mean of that average day, and the dot is the wait posted now.</li>
       <li>An alert means the wait posted now is more than 0.5 standard deviations below the ride's FFT track for this time of day. The standard deviation is the spread across days at that time, from the same days as the track, and is never taken as less than 5 minutes because waits are posted in 5-minute steps. For most rides it rests on three to six days.</li>
       <li>The network at the bottom uses only today's posted waits from the once-a-minute collector, read every 5 minutes since 7:00 park time. Each pair's number is the correlation of the two rides' waits over the times both were posting, and a pair needs two hours in common. "Minus the usual day" subtracts each ride's FFT track first, so what is left is how today differs from usual. One day is little data: a link shows what happened today, not a dependable relationship. The layout gives every pair an ideal distance of the square root of 2 × (1 − correlation) and relaxes the positions, starting from the park map, until the drawn distances fit those as well as a flat picture can. Rides too close to tap are then nudged apart.</li>
+      <li>Time of year: for the 12 rides with 2015 to 2021 history, the usual wait is multiplied by a factor for this week of the year (how waits at each hour within 10 days of this week compared with that ride's year-round average, in full years except 2020) and by a level that makes the same calculation match last week's waits. History sets the shape and the season; last week sets the level. Rides without history already use last week only.</li>
+      <li>Weather is an hourly model estimate for the Orlando parks from Open-Meteo, not a reading inside the park. For 14 rides in 2015 to 2019, waits ran about 3% lower at indoor rides and 7% lower at outdoor rides in a rainy hour than in a dry hour of the same day, and did not rebound afterwards; rainy days ran a few percent lower all day. Projections apply those two figures, weighted by the chance of rain at that hour, to every ride by whether its riders are in the open (my own labels). Water rides also get a cold-weather cut measured on Splash Mountain alone, which ran about half its usual wait below a feels-like of 55°F.</li>
+      <li>In heavy-rain hours the outdoor coasters with history were closed 15 to 19% of the time, against 5 to 7% when dry.</li>
       <li>DINOSAUR and Splash Mountain are closed and appear only in the FFT views.</li>
     </ul>
   </details>
@@ -240,6 +251,19 @@ dash.loader('live', {
     });
   }
 });
+dash.loader('weather', {
+  description: 'Reads the rows out of the text that Supabase returns.',
+  fn: function (a) {
+    var answer = a.answer;
+    var m = typeof answer === 'string' ? answer.match(/^<untrusted-data-[^>]+>\n([\s\S]*)\n<\/untrusted-data-/m) : null;
+    if (!m) throw new Error(typeof answer === 'string' ? answer.slice(0, 200) : 'Supabase returned no rows');
+    var n = function (v) { return v == null ? null : Number(v); };
+    return JSON.parse(m[1]).map(function (r) {
+      return {minute: Number(r.minute), temp_f: n(r.temp_f), feels_like_f: n(r.feels_like_f), precip_in: n(r.precip_in), precip_prob_pct: n(r.precip_prob_pct),
+        weather_code: n(r.weather_code), wind_mph: n(r.wind_mph), gust_mph: n(r.gust_mph), is_forecast: r.is_forecast === true || r.is_forecast === 'true', fetched_park_time: r.fetched_park_time == null ? null : String(r.fetched_park_time)};
+    });
+  }
+});
 dash.loader('today', {
   description: 'Reads the rows out of the text that Supabase returns.',
   fn: function (a) {
@@ -256,7 +280,7 @@ dash.loader('today', {
 
 <script>
 (function () {
-  var NETMIN = 24, DROP = 5, SDMIN = 5, ZALERT = 0.5, FT = 3.28084, DETOUR = 1.4, SPEED = 75, TMIN = 435, TMAX = 1320;
+  var NETMIN = 24, RAIN_IN = 0.03, RAIN_OUT = 0.07, DROP = 5, SDMIN = 5, ZALERT = 0.5, FT = 3.28084, DETOUR = 1.4, SPEED = 75, TMIN = 435, TMAX = 1320;
   var NS = 'http://www.w3.org/2000/svg';
   function parkNow() {
     var p = new Intl.DateTimeFormat('en-US', {timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit', hour12: false}).formatToParts(new Date()), o = {};
@@ -310,17 +334,18 @@ dash.loader('today', {
       // usual wait at any minute: the average for that time of day, read between the two nearest quarter hours
       var usual = function (m) {
         var a = idx.get(r.id + '-' + src + '-' + Math.floor(m / 15) * 15), b = idx.get(r.id + '-' + src + '-' + Math.ceil(m / 15) * 15);
-        if (!a || !b) return a ? +a.mean_wait : b ? +b.mean_wait : null;
-        var f = (m % 15) / 15; return +a.mean_wait * (1 - f) + +b.mean_wait * f;
+        var q = src === 'history' ? seasonAt(r.id, m) : null, k = q ? q.k : 1;
+        if (!a || !b) return a ? +a.mean_wait * k : b ? +b.mean_wait * k : null;
+        var f = (m % 15) / 15; return (+a.mean_wait * (1 - f) + +b.mean_wait * f) * k;
       };
       var lv = live.get(r.entity_id) || null, posted = AK.now && lv && lv.status === 'OPERATING' && lv.standby_wait != null ? +lv.standby_wait : null;
       var shut = AK.now && lv && lv.status && lv.status !== 'OPERATING';
       // projected wait: today's posted wait moved by the usual change between now and then
-      var u0 = usual(t0);
+      var u0 = usual(t0), w0 = AK.now ? wxMult(r, t0) : 1;
       var raw = function (m) {
         var u = usual(m); if (u == null) return null;
         if (posted == null || u0 == null || u0 <= 0) return u;
-        return posted * Math.max(0.33, Math.min(3, u / u0));
+        return posted * Math.max(0.33, Math.min(3, u / u0)) * (wxMult(r, m) / w0);   // today's wait, moved by the usual change and by the change in weather
       };
       var proj = function (m) { var v = raw(m); return v == null ? null : Math.round(v / 5) * 5; };
       var d = AK.pos ? dist(AK.pos, {lat: +r.lat, lon: +r.lon}) * DETOUR : null, walk = d == null ? null : Math.max(1, Math.round(d / SPEED));
@@ -328,7 +353,7 @@ dash.loader('today', {
       var u = posted != null ? trackAt(r.id, t0) : null;
       if (u) { x.exp = u.s; x.sd = u.sd; x.z = (posted - u.s) / u.sd; x.alert = x.z < -ZALERT; }
       if (walk == null || shut) return x;
-      x.arrive = t0 + walk; x.arr = at(x.arrive); x.arrW = x.arr && h ? (idx.get(r.id + '-week-' + Math.round(x.arrive / 15) * 15) || null) : null;
+      x.arrive = t0 + walk; x.wx = AK.now ? wxAt(x.arrive) : null; x.arr = at(x.arrive); x.arrW = x.arr && h ? (idx.get(r.id + '-week-' + Math.round(x.arrive / 15) * 15) || null) : null;
       x.pArr = proj(x.arrive); x.pAfter = proj(x.arrive + 30);
       if (x.pArr != null) {
         x.total = walk + x.pArr;
@@ -357,7 +382,7 @@ dash.loader('today', {
     document.querySelectorAll('.ak-head-fall').forEach(function (e) { e.hidden = none; });
     document.querySelectorAll('.ak-head-none').forEach(function (e) { e.hidden = !none; });
   }
-  function redraw() { headline(); ['when', 'best', 'bestnone', 'alerts', 'places', 'rides', 'map', 'ridepick', 'fft', 'fftall', 'bands', 'gpsnote'].forEach(function (n) { dash.draw(n); }); drawNet(); }
+  function redraw() { headline(); ['when', 'best', 'bestnone', 'alerts', 'weather', 'places', 'rides', 'map', 'ridepick', 'fft', 'fftall', 'bands', 'gpsnote'].forEach(function (n) { dash.draw(n); }); drawNet(); }
   function syncControls() {
     document.querySelectorAll('#ak-time').forEach(function (i) { i.value = AK.t; });
     document.querySelectorAll('#ak-now').forEach(function (b) { b.setAttribute('aria-pressed', AK.now ? 'true' : 'false'); });
@@ -405,6 +430,44 @@ dash.loader('today', {
     if (a.length > 5) box.appendChild(el('p', 'ak-alert-none', 'And ' + (a.length - 5) + ' more, marked in the list below.'));
   });
 
+  dash.draw('weather', function (box) {
+    box.replaceChildren();
+    var W = rows('weather'); if (!W || !W.length) return;
+    var t0 = AK.now ? clockNow() : AK.t, h0 = Math.floor(t0 / 60) * 60, now = wxAt(t0);
+    var day = W.filter(function (q) { return +q.minute >= h0; }).sort(function (a, b) { return a.minute - b.minute; });
+    if (!now || !day.length) return;
+    var l1 = el('p', 'ak-wx-now'); l1.appendChild(document.createTextNode(AK.now ? 'Orlando now: ' : 'Orlando at ' + fmt(h0) + ': '));
+    var b1 = el('b'); b1.appendChild(mark(String(now.row.temp_f), 'weather', 'temp_f', 'minute', now.row.minute)); b1.appendChild(document.createTextNode('°F')); l1.appendChild(b1);
+    l1.appendChild(document.createTextNode(', feels like ')); l1.appendChild(mark(String(now.row.feels_like_f), 'weather', 'feels_like_f', 'minute', now.row.minute));
+    l1.appendChild(document.createTextNode('°F, wind ')); l1.appendChild(mark(String(now.row.wind_mph), 'weather', 'wind_mph', 'minute', now.row.minute)); l1.appendChild(document.createTextNode(' mph.'));
+    box.appendChild(l1);
+    // outlook for the rest of the day
+    var P = day.map(function (q) { return {m: +q.minute, p: wxAt(+q.minute).p, t: +q.temp_f, f: +q.feels_like_f}; }), wet = P.filter(function (q) { return q.p >= 0.5; }), top = d3.max(P, function (q) { return q.p; });
+    var msg = wet.length ? 'Rain is likely ' + (wet.length === 1 ? 'around ' + fmt(wet[0].m) : 'between ' + fmt(wet[0].m) + ' and ' + fmt(wet[wet.length - 1].m + 60)) + ' (up to ' + Math.round(top * 100) + '%). On rainy days waits ran a few percent lower all day and about 11% lower at outdoor rides while it rained, and outdoor coasters closed more often.'
+      : top >= 0.3 ? 'A chance of rain around ' + fmt(P.filter(function (q) { return q.p === top; })[0].m) + ' (' + Math.round(top * 100) + '%).'
+      : 'No rain is expected for the rest of the day.';
+    var cold = d3.min(P.filter(function (q) { return q.m <= t0 + 180; }), function (q) { return q.f; });
+    if (cold != null && cold < 55) msg += ' It feels colder than 55°F, when water rides have run far below their usual waits.';
+    box.appendChild(el('p', 'ak-wx-out', msg));
+    // rain chance by hour, with the temperature above every other bar
+    var Wd = Math.max(260, Math.floor(box.clientWidth || 320)), L = 4, H = 84, T = 20, BH = 40, n = P.length, bw = (Wd - 2 * L) / n;
+    var svg = svgEl('svg', {viewBox: '0 0 ' + Wd + ' ' + H, width: Wd, height: H, role: 'img', 'aria-label': 'Chance of rain by hour from ' + fmt(P[0].m) + ' to ' + fmt(P[n - 1].m) + ', highest ' + Math.round(top * 100) + ' percent; temperature from ' + Math.round(d3.min(P, function (q) { return q.t; })) + ' to ' + Math.round(d3.max(P, function (q) { return q.t; })) + ' degrees'}, box);
+    svgEl('line', {class: 'ak-axis', x1: L, x2: Wd - L, y1: T + BH, y2: T + BH}, svg);
+    var every = n > 12 ? 3 : 2;
+    P.forEach(function (q, i) {
+      var x = L + i * bw, bh = Math.round(BH * q.p);
+      if (bh > 0) { var bx = x + 1, bwid = Math.max(2, bw - 2), rr = Math.min(4, bh, bwid / 2), y0 = T + BH, y1 = y0 - bh;
+        var r = svgEl('path', {d: 'M' + bx + ',' + y0 + 'V' + (y1 + rr) + 'Q' + bx + ',' + y1 + ' ' + (bx + rr) + ',' + y1 + 'H' + (bx + bwid - rr) + 'Q' + (bx + bwid) + ',' + y1 + ' ' + (bx + bwid) + ',' + (y1 + rr) + 'V' + y0 + 'Z'}, svg); r.style.fill = dash.colors[0]; }
+      if (i % every === 0) {
+        var a = svgEl('text', {class: 'ak-tick', x: x + bw / 2, y: T + BH + 15, 'text-anchor': 'middle'}, svg); a.textContent = fmt(q.m);
+        var b = svgEl('text', {class: 'ak-tick', x: x + bw / 2, y: T + BH - bh - 5, 'text-anchor': 'middle'}, svg); b.textContent = Math.round(q.t) + '°' + (q.p >= 0.2 ? ' · ' + Math.round(q.p * 100) + '%' : '');
+      }
+    });
+    var cr = el('p', 'ak-wx-credit'); cr.appendChild(document.createTextNode('Bars show the chance of rain each hour. Weather data by '));
+    var a = el('a', null, 'Open-Meteo.com'); a.href = 'https://open-meteo.com/'; a.target = '_blank'; a.rel = 'noopener'; cr.appendChild(a); cr.appendChild(document.createTextNode(' (CC BY 4.0).'));
+    box.appendChild(cr);
+  });
+
   dash.draw('places', function (sel) {
     var P = ensurePos();
     if (!P) { sel.replaceChildren(); return; }
@@ -444,6 +507,8 @@ dash.loader('today', {
       top.appendChild(el('span', 'ak-ride-name', x.r.ride));
       top.appendChild(el('span', 'ak-chip' + (x.v === 'fall' ? ' ak-chip-fall' : x.v === 'rise' ? ' ak-chip-rise' : ''),
         x.shut ? 'Closed right now' : x.v === 'fall' ? 'Falling as you arrive' : x.v === 'rise' ? 'Rising as you arrive' : x.v === 'flat' ? 'Steady as you arrive' : 'No data at this time'));
+      var open_air = x.r.exposure && x.r.exposure !== 'indoor', wet = !!x.wx && x.wx.p >= 0.5, chilly = x.r.exposure === 'water' && !!x.wx && x.wx.feels != null && x.wx.feels < 62.5;
+      if (open_air && wet) top.appendChild(el('span', 'ak-chip ak-chip-rise', 'Rain likely on arrival'));
       if (x.alert) top.appendChild(el('span', 'ak-chip ak-chip-fall', (-x.z).toFixed(1) + ' SD below usual'));
       top.appendChild(el('span', 'ak-caret', open ? 'Hide FFT track ▴' : 'FFT track ▾'));
       c.appendChild(top);
@@ -476,6 +541,8 @@ dash.loader('today', {
         l2.appendChild(document.createTextNode(' of ')); l2.appendChild(mark(String(x.arrW.days_60), 'profile', 'days_60', 'key', x.arrW.key));
         l2.appendChild(document.createTextNode(' days.')); c.appendChild(l2);
       }
+      if (open_air && wet) c.appendChild(el('p', 'ak-line', 'Rain is likely when you arrive (' + Math.round(x.wx.p * 100) + '% chance). Riders here are in the open: waits at rides like this ran about 7% lower in rain, and outdoor coasters closed about three times as often in heavy rain.'));
+      if (chilly) c.appendChild(el('p', 'ak-line', 'It will feel like ' + Math.round(x.wx.feels) + '°F when you arrive. In the cold, a water ride\'s wait has run far below usual.'));
       if (x.d != null) c.appendChild(el('p', 'ak-line', 'About ' + (Math.round(x.d * FT / 50) * 50).toLocaleString('en-US') + ' ft away on foot.'));
       box.appendChild(c);
       if (open) { var day = el('div', 'ak-daybox'); c.appendChild(day); dayChart(day, x); }
@@ -548,11 +615,55 @@ dash.loader('today', {
     }
     return ccache.m.get(id) || [];
   }
+  // ---- time of year: history rides are read for this week of the year and scaled to last week's level ----
+  function parkWeek() {
+    var p = new Intl.DateTimeFormat('en-CA', {timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date()).split('-');
+    var doy = Math.round((Date.UTC(+p[0], +p[1] - 1, +p[2]) - Date.UTC(+p[0], 0, 1)) / 86400000) + 1;
+    return Math.min(53, Math.floor((doy - 1) / 7) + 1);
+  }
+  var scache = null;
+  function season(id) {
+    var S = rows('season'), R = rows('rides'); if (!S || !R) return null;
+    var wk = parkWeek();
+    if (!scache || scache.S !== S || scache.R !== R || scache.wk !== wk) {
+      var lev = new Map(); R.forEach(function (r) { if (r.recent_level != null) lev.set(r.id, +r.recent_level); });
+      var m = new Map(); S.forEach(function (q) {
+        if (+q.week !== wk || !lev.has(q.ride_id)) return;
+        var num = function (t) { return String(t).split(',').map(Number); };
+        m.set(q.ride_id, {h0: +q.first_hour, f: num(q.factors), sd: num(q.rel_sd), level: lev.get(q.ride_id), days: +q.days});
+      });
+      scache = {S: S, R: R, wk: wk, m: m};
+    }
+    return scache.m.get(id) || null;
+  }
+  // multiplier and relative spread for a history ride at a minute of the day; null for rides that use last week only
+  function seasonAt(id, m) {
+    var q = season(id); if (!q) return null;
+    var x = Math.max(0, Math.min(q.f.length - 1, (m - 30) / 60 - q.h0)), lo = Math.floor(x), hi = Math.min(q.f.length - 1, lo + 1), w = x - lo;
+    return {k: (q.f[lo] * (1 - w) + q.f[hi] * w) * q.level, sd: q.sd[lo] * (1 - w) + q.sd[hi] * w};
+  }
   function trackAt(id, m) {
     var d = compRows(id); if (!d || !d.length) return null;
     var first = +d[0].minute, last = +d[d.length - 1].minute; if (m < first || m > last) return null;
     var i = (m - first) / 5, lo = Math.floor(i), hi = Math.min(d.length - 1, lo + 1), w = i - lo;
-    return {s: +d[lo].over_2h * (1 - w) + +d[hi].over_2h * w, sd: Math.max(SDMIN, +d[lo].sd_wait * (1 - w) + +d[hi].sd_wait * w)};
+    var s = +d[lo].over_2h * (1 - w) + +d[hi].over_2h * w, sd = +d[lo].sd_wait * (1 - w) + +d[hi].sd_wait * w, q = seasonAt(id, m);
+    if (q) { s *= q.k; sd = s * q.sd; }
+    return {s: s, sd: Math.max(SDMIN, sd)};
+  }
+  // ---- weather: chance of rain and feels-like temperature at an hour of today ----
+  function wxAt(m) {
+    var W = rows('weather'); if (!W || !W.length) return null;
+    var h = Math.floor(m / 60) * 60, r = null; W.forEach(function (q) { if (+q.minute === h) r = q; });
+    if (!r) return null;
+    var p = r.is_forecast ? Math.max(r.precip_prob_pct == null ? 0 : +r.precip_prob_pct / 100, +r.precip_in >= 0.05 ? 0.6 : 0) : (+r.precip_in >= 0.02 ? 1 : 0);
+    return {row: r, p: Math.max(0, Math.min(1, p)), feels: r.feels_like_f == null ? null : +r.feels_like_f, temp: r.temp_f == null ? null : +r.temp_f};
+  }
+  // how weather at that hour scales a ride's wait: rain trims every ride a little and open-air rides more; cold empties water rides
+  function wxMult(r, m) {
+    var w = wxAt(m); if (!w) return 1;
+    var k = 1 - w.p * (r.exposure && r.exposure !== 'indoor' ? RAIN_OUT : RAIN_IN);
+    if (r.exposure === 'water' && w.feels != null) k *= w.feels <= 50 ? 0.5 : w.feels < 62.5 ? 0.5 + 0.38 * (w.feels - 50) / 12.5 : w.feels < 72 ? 0.88 + 0.12 * (w.feels - 62.5) / 9.5 : 1;
+    return k;
   }
   function hourTicks(a, b) {
     var step = 60 * Math.max(1, Math.ceil((b - a) / 60 / 4)), out = [];
@@ -603,12 +714,13 @@ dash.loader('today', {
     var all = compRows(x.r.id), t0 = clockNow();
     if (!all) return;
     if (!all.length) { box.appendChild(el('p', 'ak-line', 'This ride has too few full days of data for an FFT track.')); return; }
-    var pts = all.map(function (r) { return {m: +r.minute, s: +r.over_2h}; }), n = pts.length, x0 = pts[0].m, x1 = pts[n - 1].m;
-    var avg = d3.mean(all, function (r) { return +r.average_wait; }), inDay = t0 >= x0 && t0 <= x1;
+    var sk = function (m) { var q = seasonAt(x.r.id, m); return q ? q.k : 1; }, seasonal = !!season(x.r.id);
+    var pts = all.map(function (r) { return {m: +r.minute, s: +r.over_2h * sk(+r.minute)}; }), n = pts.length, x0 = pts[0].m, x1 = pts[n - 1].m;
+    var avg = d3.mean(all, function (r) { return +r.average_wait * sk(+r.minute); }), inDay = t0 >= x0 && t0 <= x1;
     var track = function (m) { var i = Math.max(0, Math.min(n - 1, (m - x0) / 5)), lo = Math.floor(i), hi = Math.min(n - 1, lo + 1); return pts[lo].s * (1 - (i - lo)) + pts[hi].s * (i - lo); };
     var l1 = el('p', 'ak-line');
     if (x.posted != null) { l1.appendChild(document.createTextNode('Posted now ')); var pb = el('b'); pb.appendChild(mark(String(x.posted), 'live', 'standby_wait', 'entity_id', x.live.entity_id)); l1.appendChild(pb); l1.appendChild(document.createTextNode(' min' + (x.exp == null ? '' : ', ' + Math.abs(Math.round(x.posted - x.exp)) + (x.posted < x.exp ? ' below' : ' above') + ' the track (' + Math.abs(x.z).toFixed(1) + ' SD)') + '. ')); }
-    l1.appendChild(document.createTextNode('Day average ')); l1.appendChild(el('b', null, String(Math.round(avg)))); l1.appendChild(document.createTextNode(' min (' + (x.r.basis === 'history' ? 'history to 2021, ' : 'last week, ') + all[0].days + ' full days).'));
+    l1.appendChild(document.createTextNode('Day average ')); l1.appendChild(el('b', null, String(Math.round(avg)))); l1.appendChild(document.createTextNode(' min (' + (seasonal ? 'history to 2021 for this time of year, at last week\'s level' : x.r.basis === 'history' ? 'history to 2021, ' + all[0].days + ' full days' : 'last week, ' + all[0].days + ' full days') + ').'));
     box.appendChild(l1);
     if (t0 <= x1) {
       var from = Math.max(t0, x0), above = track(from) > avg, cross = null;
@@ -850,6 +962,7 @@ dash.loader('today', {
   });
   function drawNet() { var m = netMin(netData()); document.querySelectorAll('#ak-netmin').forEach(function (i) { i.value = m; }); ['netmin', 'netnote', 'net', 'netlist'].forEach(function (n) { dash.draw(n); }); }
 
+  if (window.AK_STANDALONE) window.AK_REDRAW = function () { redraw(); };
   dash.onData(function () {
     headline();
     var nm = netMin(netData()); document.querySelectorAll('#ak-netmin').forEach(function (i) { i.value = nm; });

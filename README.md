@@ -21,7 +21,7 @@ Unofficial wait-time planner for the four Walt Disney World theme parks. Not aff
 | `data/bands.json` | Share of a day's variation per band | same |
 | `data/places.json` | Attraction and show coordinates | ThemeParks.wiki |
 
-Live waits come from a Supabase database that polls the ThemeParks.wiki live feed once a minute. The page calls two public, read-only database functions with the project's publishable key: `wdw_live_waits` (the latest wait per attraction) and `wdw_today_waits` (today's waits on a 5-minute grid, for the same-day correlation network at the bottom of the page). That key is meant to be public and can read nothing else.
+Live waits come from a Supabase database that polls the ThemeParks.wiki live feed once a minute. The page calls three public, read-only database functions with the project's publishable key: `wdw_live_waits` (the latest wait per attraction), `wdw_today_waits` (today's waits on a 5-minute grid, for the same-day correlation network at the bottom of the page) and `wdw_weather_today` (today's hourly weather and forecast for the Orlando parks, from Open-Meteo.com under CC BY 4.0). That key is meant to be public and can read nothing else.
 
 ## Rebuilding
 
