@@ -3,6 +3,12 @@
 <style>
 .ak{display:flex;flex-direction:column;gap:var(--cds-gap-lg);font-family:var(--font-anthropic-sans);color:var(--color-fg);font-size:var(--cds-font-size-body);min-width:0}
 .ak-head{display:flex;flex-direction:column;gap:var(--cds-gap-sm)}
+.ak-panel{display:flex;flex-direction:column;gap:var(--cds-gap-lg);min-width:0}
+.ak-panel[hidden]{display:none}
+.ak-tabs{display:flex;gap:4px;border-bottom:1px solid var(--color-border-line);min-width:0}
+.ak-tab{font:inherit;font-weight:var(--cds-font-weight-medium);color:var(--color-fg-muted);background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-1px;padding:10px 14px;min-height:44px;cursor:pointer}
+.ak-tab[aria-selected="true"]{color:var(--color-fg);border-bottom-color:var(--color-fg)}
+.ak-tab:focus-visible{outline:2px solid var(--color-fg);outline-offset:-2px}
 .ak-title{font-family:var(--font-anthropic-serif);font-weight:400;font-size:var(--cds-font-size-title);line-height:1.15;margin:0;text-wrap:balance}
 .ak-clock{margin:0;color:var(--color-fg-muted)}
 .ak-clock b{font-family:var(--font-anthropic-serif);font-weight:400;font-size:var(--cds-font-size-title);color:var(--color-fg);font-variant-numeric:tabular-nums;margin-left:6px}
@@ -106,11 +112,41 @@
   <header class="ak-head">
     <h1 class="ak-title" id="title">Disney World wait planner</h1>
     <p class="ak-clock" id="park-clock">Park time<b data-draw="clock">—</b></p>
+  </header>
+
+  <div class="ak-tabs" role="tablist" aria-label="Views">
+    <button type="button" class="ak-tab" role="tab" id="tab-trends" aria-controls="panel-trends" aria-selected="true">General trends</button>
+    <button type="button" class="ak-tab" role="tab" id="tab-plan" aria-controls="panel-plan" aria-selected="false" tabindex="-1">Planner</button>
+  </div>
+
+  <div class="ak-panel" id="panel-trends" role="tabpanel" aria-labelledby="tab-trends">
+  <section class="ak-card" id="park-trends" data-embeddable>
+    <h2 class="ak-h">General trends by park</h2>
+    <p class="ak-sub">What past years and their weather say about each park, then how busy each park usually is through the day at this time of year. MK is Magic Kingdom, HS is Hollywood Studios and AK is Animal Kingdom.</p>
+    <div class="ak-trend-sum" data-draw="trendsum" data-source="parktrends season profile rides"></div>
+    <div class="ak-tablewrap">
+      <table class="ak-table ak-trend" aria-label="Trends by park from history and weather">
+        <thead><tr><th>From history and weather</th><th class="ak-num">MK</th><th class="ak-num">EPCOT</th><th class="ak-num">HS</th><th class="ak-num">AK</th></tr></thead>
+        <tbody data-draw="trends" data-source="parktrends season"></tbody>
+      </table>
+    </div>
+    <p class="ak-sub">Average wait across each park's rides, in minutes. Darker means busier for that park; its busiest hour is in bold.</p>
+    <div class="ak-tablewrap">
+      <table class="ak-table ak-trend" aria-label="Average wait across rides by hour and park">
+        <thead><tr><th>Time</th><th class="ak-num">MK</th><th class="ak-num">EPCOT</th><th class="ak-num">HS</th><th class="ak-num">AK</th></tr></thead>
+        <tbody data-draw="busy" data-source="profile rides season live"></tbody>
+      </table>
+    </div>
+  </section>
+  </div>
+
+  <div class="ak-panel" id="panel-plan" role="tabpanel" aria-labelledby="tab-plan" hidden>
+  <div class="ak-head" id="plan-head">
     <p class="ak-lede ak-head-fall" id="headline">Best to head for, with its line falling as you arrive: <b data-draw="best" data-source="profile live">—</b>.</p>
     <p class="ak-lede ak-head-none" id="headline-none" hidden>No line is projected to be falling as you would arrive. <b data-draw="bestnone" data-source="profile live">—</b></p>
     <div class="ak-alerts" id="alerts" data-draw="alerts" data-source="live components rides season"></div>
     <div class="ak-wx" id="weather" data-draw="weather" data-source="weather"></div>
-  </header>
+  </div>
 
   <section class="ak-controls" id="controls" aria-label="Park, time and place">
     <label class="ak-ctl">Park
@@ -148,25 +184,6 @@
       <li><span class="ak-dot"></span>Steady or no data</li>
       <li><span class="ak-dot ak-dot-you"></span>You</li>
     </ul>
-  </section>
-
-  <section class="ak-card" id="park-trends" data-embeddable>
-    <h2 class="ak-h">General trends by park</h2>
-    <p class="ak-sub">What past years and their weather say about each park, then how busy each park usually is through the day at this time of year. MK is Magic Kingdom, HS is Hollywood Studios and AK is Animal Kingdom.</p>
-    <div class="ak-trend-sum" data-draw="trendsum" data-source="parktrends season profile rides"></div>
-    <div class="ak-tablewrap">
-      <table class="ak-table ak-trend" aria-label="Trends by park from history and weather">
-        <thead><tr><th>From history and weather</th><th class="ak-num">MK</th><th class="ak-num">EPCOT</th><th class="ak-num">HS</th><th class="ak-num">AK</th></tr></thead>
-        <tbody data-draw="trends" data-source="parktrends season"></tbody>
-      </table>
-    </div>
-    <p class="ak-sub">Average wait across each park's rides, in minutes. Darker means busier for that park; its busiest hour is in bold.</p>
-    <div class="ak-tablewrap">
-      <table class="ak-table ak-trend" aria-label="Average wait across rides by hour and park">
-        <thead><tr><th>Time</th><th class="ak-num">MK</th><th class="ak-num">EPCOT</th><th class="ak-num">HS</th><th class="ak-num">AK</th></tr></thead>
-        <tbody data-draw="busy" data-source="profile rides season live"></tbody>
-      </table>
-    </div>
   </section>
 
   <section class="ak-card" id="fft-components" data-embeddable>
@@ -262,6 +279,7 @@
       <li>DINOSAUR and Splash Mountain are closed and appear only in the FFT views.</li>
     </ul>
   </details>
+  </div>
 </div>
 
 <script>
@@ -863,7 +881,7 @@ dash.loader('today', {
   });
 
   // ---- general trends by park ----
-  var PARKS = [['MK', 'Magic Kingdom'], ['EP', 'EPCOT'], ['HS', 'Hollywood Studios'], ['AK', 'Animal Kingdom']];
+  var PARK_NAMES = [['MK', 'Magic Kingdom'], ['EP', 'EPCOT'], ['HS', 'Hollywood Studios'], ['AK', 'Animal Kingdom']];
   function weekLabel(wk) {
     var d = new Date(Date.UTC(2023, 0, (wk - 1) * 7 + 4)), day = d.getUTCDate();
     return (day <= 10 ? 'early ' : day <= 20 ? 'mid ' : 'late ') + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()];
@@ -895,7 +913,7 @@ dash.loader('today', {
   function parkDay() {
     var R = rows('rides'), idx = profIndex(); if (!R || !idx) return null;
     var out = {};
-    PARKS.forEach(function (p) {
+    PARK_NAMES.forEach(function (p) {
       var hourOf = function (r, h) { var q = [0, 15, 30, 45].map(function (k) { return usualOf(r, idx, h * 60 + k); }).filter(function (v) { return v != null; }); return q.length ? d3.mean(q) : null; };
       // only rides with a usual wait for at least 10 of the 13 hours, so an evening-only ride cannot bend the curve
       var rides = R.filter(function (r) { if (+r.open !== 1 || r.park !== p[0]) return false; var c = 0; for (var h = 9; h <= 21; h++) if (hourOf(r, h) != null) c++; return c >= 10; }), hours = [];
@@ -916,7 +934,7 @@ dash.loader('today', {
     var by = new Map(); T.forEach(function (r) { by.set(r.park, r); });
     var row = function (label, fn) {
       var tr = document.createElement('tr'); tr.appendChild(el('th', null, label)); tr.firstChild.setAttribute('scope', 'row');
-      PARKS.forEach(function (p) { var td = el('td', 'ak-num'), v = fn(p[0], by.get(p[0])); if (v == null) td.textContent = '—'; else if (typeof v === 'string') td.textContent = v; else td.appendChild(v); tr.appendChild(td); });
+      PARK_NAMES.forEach(function (p) { var td = el('td', 'ak-num'), v = fn(p[0], by.get(p[0])); if (v == null) td.textContent = '—'; else if (typeof v === 'string') td.textContent = v; else td.appendChild(v); tr.appendChild(td); });
       tb.appendChild(tr);
     };
     var signed = function (field) { return function (pk, r) { if (!r || r[field] == null) return null; var sp = document.createElement('span'); sp.appendChild(document.createTextNode(+r[field] > 0 ? '+' : '')); sp.appendChild(mark(String(r[field]), 'parktrends', field, 'park', pk)); sp.appendChild(document.createTextNode('%')); return sp; }; };
@@ -939,7 +957,7 @@ dash.loader('today', {
     var idx = profIndex(), t0 = clockNow();
     if (AK.now && L && L.length) {
       var tr = document.createElement('tr'); tr.appendChild(el('th', null, 'Now, against usual')); tr.firstChild.setAttribute('scope', 'row');
-      PARKS.forEach(function (p) {
+      PARK_NAMES.forEach(function (p) {
         var a = [], u = []; D[p[0]].rides.forEach(function (r) { var lv = live.get(r.entity_id), us = usualOf(r, idx, t0); if (lv && lv.status === 'OPERATING' && lv.standby_wait != null && us != null) { a.push(+lv.standby_wait); u.push(us); } });
         tr.appendChild(el('td', 'ak-num', a.length >= 3 ? Math.round(d3.mean(a)) + ' (' + pct((d3.mean(a) / d3.mean(u) - 1) * 100) + ')' : '—'));
       });
@@ -947,7 +965,7 @@ dash.loader('today', {
     }
     for (var i = 0; i < 13; i++) {
       var tr2 = document.createElement('tr'), hh = 9 + i; tr2.appendChild(el('th', null, hh + ':00')); tr2.firstChild.setAttribute('scope', 'row');
-      PARKS.forEach(function (p) {
+      PARK_NAMES.forEach(function (p) {
         var d = D[p[0]], c = d.hours[i], td = el('td', 'ak-num ak-heat', c.v == null ? '—' : String(Math.round(c.v)));
         if (c.v != null) { td.style.background = 'color-mix(in srgb, ' + dash.colors[0] + ' ' + Math.round(6 + 34 * (c.v - d.min) / Math.max(1, d.max - d.min)) + '%, transparent)'; if (d.peak && c.h === d.peak.h) td.style.fontWeight = '700'; }
         tr2.appendChild(td);
@@ -960,7 +978,7 @@ dash.loader('today', {
     box.replaceChildren();
     var D = parkDay(), ps = parkSeason(), T = rows('parktrends'); if (!D) return;
     var by = new Map(); (T || []).forEach(function (r) { by.set(r.park, r); });
-    PARKS.forEach(function (p) {
+    PARK_NAMES.forEach(function (p) {
       var d = D[p[0]]; if (!d.peak) return;
       var para = el('p', 'ak-line'); para.appendChild(el('b', null, p[1] + ': '));
       var t = 'waits usually peak around ' + d.peak.h + ':00, about ' + Math.round(d.peak.v) + ' minutes across ' + d.rides.length + ' rides, and are lowest around ' + d.low.h + ':00 (' + Math.round(d.low.v) + ').';
@@ -1123,6 +1141,21 @@ dash.loader('today', {
   });
   function drawNet() { var m = netMin(netData()); document.querySelectorAll('#ak-netmin').forEach(function (i) { i.value = m; }); ['netmin', 'netnote', 'net', 'netlist'].forEach(function (n) { dash.draw(n); }); }
 
+  // ---- tabs: general trends first, the planner second; the last one used is remembered on this device ----
+  function showTab(id, focus) {
+    ['trends', 'plan'].forEach(function (t) {
+      var on = t === id, b = document.getElementById('tab-' + t), p = document.getElementById('panel-' + t);
+      if (b) { b.setAttribute('aria-selected', on ? 'true' : 'false'); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); }
+      if (p) p.hidden = !on;
+    });
+    try { localStorage.setItem('ak-tab', id); } catch (e) {}
+    redraw();   // charts measure their width, so they are drawn again once their tab is showing
+  }
+  document.querySelectorAll('.ak-tab').forEach(function (b) {
+    var id = b.id.replace('tab-', '');
+    b.addEventListener('click', function () { showTab(id); });
+    b.addEventListener('keydown', function (ev) { if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') { ev.preventDefault(); showTab(id === 'trends' ? 'plan' : 'trends', true); } });
+  });
   if (window.AK_STANDALONE) window.AK_REDRAW = function () { redraw(); };
   dash.onData(function () {
     headline();
@@ -1190,6 +1223,8 @@ dash.loader('today', {
   document.querySelectorAll('.ak-sw-mid').forEach(function (e) { e.style.borderTopColor = dash.colors[1]; });
   document.querySelectorAll('.ak-sw-fast').forEach(function (e) { e.style.borderTopColor = dash.colors[2]; });
   syncControls();
+  var savedTab = null; try { savedTab = localStorage.getItem('ak-tab'); } catch (e) {}
+  if (savedTab === 'plan') showTab('plan');
 
   dash.draw('clock', {
     mount: function (e) {
