@@ -82,6 +82,7 @@
 .ak-alert-txt{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);font-variant-numeric:tabular-nums}
 .ak-sw{display:inline-block;width:20px;height:0;border-top:3px solid var(--color-fg-muted)}
 .ak-sw-dash{border-top-style:dashed}
+.ak-sw-band{height:10px;border-top:0;border-radius:2px;opacity:.3}
 .ak-fftgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:var(--cds-gap-lg);min-height:200px}
 .ak-fftcell{min-width:0;position:relative}
 .ak-fftname{margin:0;font-weight:var(--cds-font-weight-medium)}
@@ -154,6 +155,7 @@
     <ul class="ak-legend" aria-label="Chart legend">
       <li><span class="ak-sw"></span>Average wait</li>
       <li><span class="ak-sw ak-sw-slow"></span>Long term</li>
+      <li><span class="ak-sw ak-sw-band"></span>95% confidence band</li>
       <li><span class="ak-sw ak-sw-mid"></span>Medium term</li>
       <li><span class="ak-sw ak-sw-dash ak-sw-fast"></span>Short term</li>
     </ul>
@@ -166,6 +168,7 @@
     <ul class="ak-legend" aria-label="Chart legend">
       <li><span class="ak-sw"></span>Average wait</li>
       <li><span class="ak-sw ak-sw-slow"></span>Long term</li>
+      <li><span class="ak-sw ak-sw-band"></span>95% confidence band</li>
       <li><span class="ak-sw ak-sw-mid"></span>Medium term</li>
       <li><span class="ak-sw ak-sw-dash ak-sw-fast"></span>Short term</li>
     </ul>
@@ -231,6 +234,7 @@
       <li>Time of year: for the 12 rides with 2015 to 2021 history, the usual wait is multiplied by a factor for this week of the year (how waits at each hour within 10 days of this week compared with that ride's year-round average, in full years except 2020) and by a level that makes the same calculation match last week's waits. History sets the shape and the season; last week sets the level. Rides without history already use last week only.</li>
       <li>Weather is an hourly model estimate for the Orlando parks from Open-Meteo, not a reading inside the park. For 14 rides in 2015 to 2019, waits ran about 3% lower at indoor rides and 7% lower at outdoor rides in a rainy hour than in a dry hour of the same day, and did not rebound afterwards; rainy days ran a few percent lower all day. Projections apply those two figures, weighted by the chance of rain at that hour, to every ride by whether its riders are in the open (my own labels). Water rides also get a cold-weather cut measured on Splash Mountain alone, which ran about half its usual wait below a feels-like of 55°F.</li>
       <li>In heavy-rain hours the outdoor coasters with history were closed 15 to 19% of the time, against 5 to 7% when dry.</li>
+      <li>The shaded band on an FFT track is a 95% confidence band for the average: the track plus or minus the Student's t value for the number of days times the day-to-day spread at that time divided by the square root of the number of days. It is worked out separately at each time of day, smoothed over the half hour either side, and treats days as independent. With three to six days it is wide; with hundreds of days it is narrow. A single day's wait varies far more than this band.</li>
       <li>DINOSAUR and Splash Mountain are closed and appear only in the FFT views.</li>
     </ul>
   </details>
@@ -665,6 +669,22 @@ dash.loader('today', {
     if (r.exposure === 'water' && w.feels != null) k *= w.feels <= 50 ? 0.5 : w.feels < 62.5 ? 0.5 + 0.38 * (w.feels - 50) / 12.5 : w.feels < 72 ? 0.88 + 0.12 * (w.feels - 62.5) / 9.5 : 1;
     return k;
   }
+  // half-width of a 95% confidence band for an average over n days whose day-to-day spread is sd (Student's t)
+  var T975 = [0, 12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.16, 2.145, 2.131, 2.12, 2.11, 2.101, 2.093, 2.086, 2.08, 2.074, 2.069, 2.064, 2.06, 2.056, 2.052, 2.048, 2.045, 2.042];
+  function ciHalf(sd, n) { n = Math.floor(n); if (!(n >= 2) || sd == null || isNaN(sd)) return null; return (n - 1 <= 30 ? T975[n - 1] : 1.96) * sd / Math.sqrt(n); }
+  // the spread is averaged over the half hour either side, so the band is as smooth as the track it surrounds
+  function addBand(pts, half) {
+    var n = pts.length, K = 6;
+    pts.forEach(function (p, i) {
+      var sum = 0, c = 0; for (var j = Math.max(0, i - K); j <= Math.min(n - 1, i + K); j++) if (half[j] != null) { sum += half[j]; c++; }
+      var h = c ? sum / c : null; p.lo = h == null ? null : Math.max(0, p.s - h); p.hi = h == null ? null : p.s + h;
+    });
+    return pts;
+  }
+  function bandPath(pts, X, Y) {
+    var b = pts.filter(function (p) { return p.lo != null && p.hi != null; }); if (b.length < 2) return null;
+    return b.map(function (p, i) { return (i ? 'L' : 'M') + X(p.m).toFixed(1) + ',' + Y(p.hi).toFixed(1); }).join('') + b.slice().reverse().map(function (p) { return 'L' + X(p.m).toFixed(1) + ',' + Y(p.lo).toFixed(1); }).join('') + 'Z';
+  }
   function hourTicks(a, b) {
     var step = 60 * Math.max(1, Math.ceil((b - a) / 60 / 4)), out = [];
     for (var m = Math.ceil(a / step) * step; m <= b; m += step) out.push(m);
@@ -675,7 +695,7 @@ dash.loader('today', {
     var n = pts.length, x0 = pts[0].m, x1 = pts[n - 1].m, small = !!o.small;
     var read = el('p', 'ak-read', 'Touch the chart to read values.'); read.setAttribute('aria-live', 'polite'); box.appendChild(read);
     var W = Math.max(260, Math.floor(box.clientWidth || 320)), L = 34, Rm = 8, T = 8, PH = small ? 96 : 150, S0 = PH + 32, SH = small ? 52 : 70, H = S0 + SH + 26;
-    var mx = Math.max(10, Math.ceil(d3.max(pts, function (r) { return Math.max(r.a, r.s); }) / 10) * 10);
+    var mx = Math.max(10, Math.ceil(d3.max(pts, function (r) { return Math.max(r.a, r.s, r.hi == null ? 0 : r.hi); }) / 10) * 10);
     var bm = Math.max(1, Math.ceil(d3.max(pts, function (r) { return Math.max(Math.abs(r.c2), Math.abs(r.c3)); })));
     var x = function (m) { return L + (W - L - Rm) * (m - x0) / Math.max(1, x1 - x0); }, y = function (v) { return T + PH - PH * Math.max(0, v) / mx; }, yb = function (v) { return S0 + SH / 2 - (SH / 2) * v / bm; };
     var svg = svgEl('svg', {viewBox: '0 0 ' + W + ' ' + H, width: W, height: H, role: 'img',
@@ -685,6 +705,7 @@ dash.loader('today', {
     [bm, -bm].forEach(function (v) { var t = svgEl('text', {class: 'ak-tick', x: L - 5, y: yb(v) + 4, 'text-anchor': 'end'}, svg); t.textContent = (v > 0 ? '+' : '-') + bm; });
     hourTicks(x0, x1).forEach(function (m) { var px = x(m), t = svgEl('text', {class: 'ak-tick', x: px, y: H - 6, 'text-anchor': px < L + 16 ? 'start' : px > W - Rm - 16 ? 'end' : 'middle'}, svg); t.textContent = fmt(m); });
     var path = function (f, ys) { return pts.map(function (r, i) { return (i ? 'L' : 'M') + x(r.m).toFixed(1) + ',' + ys(r[f]).toFixed(1); }).join(''); };
+    var bd = bandPath(pts, x, y); if (bd) { var band = svgEl('path', {d: bd, stroke: 'none'}, svg); band.style.fill = dash.colors[0]; band.style.opacity = 0.2; }
     var a = svgEl('path', {d: path('a', y), fill: 'none', 'stroke-width': 1.5}, svg); a.style.stroke = 'var(--color-fg-muted)';
     var b = svgEl('path', {d: path('s', y), fill: 'none', 'stroke-width': 2, 'stroke-linejoin': 'round'}, svg); b.style.stroke = dash.colors[0];
     var c = svgEl('path', {d: path('c2', yb), fill: 'none', 'stroke-width': 2, 'stroke-linejoin': 'round'}, svg); c.style.stroke = dash.colors[1];
@@ -706,7 +727,7 @@ dash.loader('today', {
     hit.addEventListener('pointermove', mv); hit.addEventListener('pointerdown', mv);
   }
   function fftChart(box, d, small) {
-    compChart(box, d.map(function (r) { return {m: +r.minute, a: +r.average_wait, s: +r.over_2h, c2: +r.from_40_to_120, c3: +r.from_15_to_40}; }),
+    compChart(box, addBand(d.map(function (r) { return {m: +r.minute, a: +r.average_wait, s: +r.over_2h, c2: +r.from_40_to_120, c3: +r.from_15_to_40}; }), d.map(function (r) { return ciHalf(+r.sd_wait, +r.days); })),
       {small: small, word: 'Average', lines: [{m: AK.t, label: AK.now ? 'now' : fmt(AK.t)}]});
   }
   // one ride's day: a single FFT track, the wait posted now, and a line at the day's average wait
@@ -715,7 +736,11 @@ dash.loader('today', {
     if (!all) return;
     if (!all.length) { box.appendChild(el('p', 'ak-line', 'This ride has too few full days of data for an FFT track.')); return; }
     var sk = function (m) { var q = seasonAt(x.r.id, m); return q ? q.k : 1; }, seasonal = !!season(x.r.id);
-    var pts = all.map(function (r) { return {m: +r.minute, s: +r.over_2h * sk(+r.minute)}; }), n = pts.length, x0 = pts[0].m, x1 = pts[n - 1].m;
+    var sq = season(x.r.id), nd = sq ? sq.days : +all[0].days;
+    var halves = [], pts = addBand(all.map(function (r) {
+      var m = +r.minute, q = seasonAt(x.r.id, m), v = +r.over_2h * (q ? q.k : 1); halves.push(ciHalf(q ? v * q.sd : +r.sd_wait, nd));
+      return {m: m, s: v};
+    }), halves), n = pts.length, x0 = pts[0].m, x1 = pts[n - 1].m, banded = pts.some(function (p) { return p.hi != null; });
     var avg = d3.mean(all, function (r) { return +r.average_wait * sk(+r.minute); }), inDay = t0 >= x0 && t0 <= x1;
     var track = function (m) { var i = Math.max(0, Math.min(n - 1, (m - x0) / 5)), lo = Math.floor(i), hi = Math.min(n - 1, lo + 1); return pts[lo].s * (1 - (i - lo)) + pts[hi].s * (i - lo); };
     var l1 = el('p', 'ak-line');
@@ -732,19 +757,21 @@ dash.loader('today', {
     var lg = el('ul', 'ak-legend'); lg.setAttribute('aria-label', 'Chart legend');
     var item = function (node, text) { var li = el('li'); li.appendChild(node); li.appendChild(document.createTextNode(text)); lg.appendChild(li); };
     var sw1 = el('span', 'ak-sw'); sw1.style.borderTopColor = dash.colors[0]; item(sw1, 'FFT track');
+    if (banded) { var sw2 = el('span', 'ak-sw ak-sw-band'); sw2.style.background = dash.colors[0]; item(sw2, '95% confidence band'); }
     item(el('span', 'ak-sw ak-sw-dash'), 'Day average');
     if (x.posted != null && inDay) item(el('span', 'ak-dot ak-dot-now'), 'Posted now');
     box.appendChild(lg);
     var holder = el('div', 'ak-dayplot'); box.appendChild(holder);
     var read = el('p', 'ak-read', 'Touch the chart to read the track.'); read.setAttribute('aria-live', 'polite'); holder.appendChild(read);
     var W = Math.max(260, Math.floor(holder.clientWidth || 320)), L = 34, Rm = 10, T = 10, PH = 170, H = T + PH + 26;
-    var vals = pts.map(function (p) { return p.s; }).concat([avg], x.posted != null && inDay ? [x.posted] : []);
+    var vals = pts.map(function (p) { return p.s; }).concat(pts.filter(function (p) { return p.hi != null; }).map(function (p) { return p.hi; }), pts.filter(function (p) { return p.lo != null; }).map(function (p) { return p.lo; }), [avg], x.posted != null && inDay ? [x.posted] : []);
     var lo = Math.max(0, Math.floor((d3.min(vals) - 5) / 10) * 10), hi = Math.max(lo + 20, Math.ceil((d3.max(vals) + 5) / 10) * 10);
     var X = function (m) { return L + (W - L - Rm) * (m - x0) / Math.max(1, x1 - x0); }, Y = function (v) { return T + PH - PH * (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo); };
     var svg = svgEl('svg', {viewBox: '0 0 ' + W + ' ' + H, width: W, height: H, role: 'img',
       'aria-label': 'FFT track of the usual wait from ' + fmt(x0) + ' to ' + fmt(x1) + ', between ' + Math.round(d3.min(pts, function (p) { return p.s; })) + ' and ' + Math.round(d3.max(pts, function (p) { return p.s; })) + ' minutes, day average ' + Math.round(avg) + (x.posted != null ? ', posted now ' + x.posted : '')}, holder);
     [lo, (lo + hi) / 2, hi].forEach(function (v, i) { svgEl('line', {class: i ? 'ak-grid' : 'ak-axis', x1: L, x2: W - Rm, y1: Y(v), y2: Y(v)}, svg); var t = svgEl('text', {class: 'ak-tick', x: L - 5, y: Y(v) + 4, 'text-anchor': 'end'}, svg); t.textContent = Math.round(v); });
     hourTicks(x0, x1).forEach(function (m) { var px = X(m), t = svgEl('text', {class: 'ak-tick', x: px, y: H - 6, 'text-anchor': px < L + 16 ? 'start' : px > W - Rm - 16 ? 'end' : 'middle'}, svg); t.textContent = fmt(m); });
+    var bd = bandPath(pts, X, Y); if (bd) { var band = svgEl('path', {d: bd, stroke: 'none'}, svg); band.style.fill = dash.colors[0]; band.style.opacity = 0.2; }
     var al = svgEl('line', {x1: L, x2: W - Rm, y1: Y(avg), y2: Y(avg), 'stroke-width': 1.5, 'stroke-dasharray': '6 4'}, svg); al.style.stroke = 'var(--color-fg-muted)';
     var tr = svgEl('path', {d: pts.map(function (p, i) { return (i ? 'L' : 'M') + X(p.m).toFixed(1) + ',' + Y(p.s).toFixed(1); }).join(''), fill: 'none', 'stroke-width': 2, 'stroke-linejoin': 'round'}, svg); tr.style.stroke = dash.colors[0];
     // the average label sits just above or below its line, at the place along it where the track and the now marker are least in the way
@@ -773,9 +800,10 @@ dash.loader('today', {
     var mv = function (ev) {
       var r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * W / r.width, q = pts[Math.max(0, Math.min(n - 1, Math.round((px - L) / (W - L - Rm) * (n - 1))))];
       cur.setAttribute('x1', X(q.m)); cur.setAttribute('x2', X(q.m)); cur.setAttribute('visibility', 'visible');
-      read.textContent = fmt(q.m) + ' · track ' + Math.round(q.s) + ' min · ' + (q.s >= avg ? Math.round(q.s - avg) + ' above' : Math.round(avg - q.s) + ' below') + ' the day average';
+      read.textContent = fmt(q.m) + ' · track ' + Math.round(q.s) + ' min' + (q.hi == null ? '' : ' (95% band ' + Math.round(q.lo) + ' to ' + Math.round(q.hi) + ')') + ' · ' + (q.s >= avg ? Math.round(q.s - avg) + ' above' : Math.round(avg - q.s) + ' below') + ' the day average';
     };
     hit.addEventListener('pointermove', mv); hit.addEventListener('pointerdown', mv);
+    if (banded) box.appendChild(el('p', 'ak-line', 'The band is the 95% confidence range for the track itself, from ' + nd + ' days. It shows how well the usual wait is known, not how far a single day can stray.'));
   }
 
   dash.draw('fft', function (box) {
@@ -1025,6 +1053,7 @@ dash.loader('today', {
   document.querySelectorAll('.ak-sw-neg').forEach(function (e) { e.style.borderTopColor = dash.colors[1]; });
   document.querySelectorAll('#ak-refresh').forEach(function (b) { b.addEventListener('click', function () { dash.refresh('live'); }); });
   document.querySelectorAll('.ak-sw-slow').forEach(function (e) { e.style.borderTopColor = dash.colors[0]; });
+  document.querySelectorAll('.ak-sw-band').forEach(function (e) { e.style.background = dash.colors[0]; });
   document.querySelectorAll('.ak-sw-mid').forEach(function (e) { e.style.borderTopColor = dash.colors[1]; });
   document.querySelectorAll('.ak-sw-fast').forEach(function (e) { e.style.borderTopColor = dash.colors[2]; });
   syncControls();
