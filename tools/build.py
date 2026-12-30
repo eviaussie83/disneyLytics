@@ -98,7 +98,7 @@ window.AK_STANDALONE = true;
       .then(function () { runData(); if (window.AK_REDRAW) window.AK_REDRAW(); });
   }
   window.AK_BOOT = function () {
-    Promise.all(['rides', 'profile', 'components', 'bands', 'places', 'season'].map(loadFile)).then(runAll);
+    Promise.all(['rides', 'profile', 'components', 'bands', 'places', 'season', 'parktrends'].map(loadFile)).then(runAll);
     loadLive(); setInterval(function () { if (!document.hidden) loadLive(); }, 60000);
     loadWeather(); setInterval(function () { if (!document.hidden) loadWeather(); }, 900000);
     var todayAt = Date.now(); loadToday(); setInterval(function () { if (!document.hidden) { todayAt = Date.now(); loadToday(); } }, 300000);

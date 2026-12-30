@@ -83,6 +83,10 @@
 .ak-sw{display:inline-block;width:20px;height:0;border-top:3px solid var(--color-fg-muted)}
 .ak-sw-dash{border-top-style:dashed}
 .ak-sw-band{height:10px;border-top:0;border-radius:2px;opacity:.3}
+.ak-trend th[scope=row]{font-weight:var(--cds-font-weight-regular,400);color:var(--color-fg)}
+.ak-trend td.ak-heat{padding:6px 8px;border-bottom-color:transparent}
+.ak-trend-sum{display:flex;flex-direction:column;gap:6px;min-width:0}
+.ak-trend-sum:empty{display:none}
 .ak-fftgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:var(--cds-gap-lg);min-height:200px}
 .ak-fftcell{min-width:0;position:relative}
 .ak-fftname{margin:0;font-weight:var(--cds-font-weight-medium)}
@@ -144,6 +148,25 @@
       <li><span class="ak-dot"></span>Steady or no data</li>
       <li><span class="ak-dot ak-dot-you"></span>You</li>
     </ul>
+  </section>
+
+  <section class="ak-card" id="park-trends" data-embeddable>
+    <h2 class="ak-h">General trends by park</h2>
+    <p class="ak-sub">What past years and their weather say about each park, then how busy each park usually is through the day at this time of year. MK is Magic Kingdom, HS is Hollywood Studios and AK is Animal Kingdom.</p>
+    <div class="ak-trend-sum" data-draw="trendsum" data-source="parktrends season profile rides"></div>
+    <div class="ak-tablewrap">
+      <table class="ak-table ak-trend" aria-label="Trends by park from history and weather">
+        <thead><tr><th>From history and weather</th><th class="ak-num">MK</th><th class="ak-num">EPCOT</th><th class="ak-num">HS</th><th class="ak-num">AK</th></tr></thead>
+        <tbody data-draw="trends" data-source="parktrends season"></tbody>
+      </table>
+    </div>
+    <p class="ak-sub">Average wait across each park's rides, in minutes. Darker means busier for that park; its busiest hour is in bold.</p>
+    <div class="ak-tablewrap">
+      <table class="ak-table ak-trend" aria-label="Average wait across rides by hour and park">
+        <thead><tr><th>Time</th><th class="ak-num">MK</th><th class="ak-num">EPCOT</th><th class="ak-num">HS</th><th class="ak-num">AK</th></tr></thead>
+        <tbody data-draw="busy" data-source="profile rides season live"></tbody>
+      </table>
+    </div>
   </section>
 
   <section class="ak-card" id="fft-components" data-embeddable>
@@ -235,6 +258,7 @@
       <li>Weather is an hourly model estimate for the Orlando parks from Open-Meteo, not a reading inside the park. For 14 rides in 2015 to 2019, waits ran about 3% lower at indoor rides and 7% lower at outdoor rides in a rainy hour than in a dry hour of the same day, and did not rebound afterwards; rainy days ran a few percent lower all day. Projections apply those two figures, weighted by the chance of rain at that hour, to every ride by whether its riders are in the open (my own labels). Water rides also get a cold-weather cut measured on Splash Mountain alone, which ran about half its usual wait below a feels-like of 55°F.</li>
       <li>In heavy-rain hours the outdoor coasters with history were closed 15 to 19% of the time, against 5 to 7% when dry.</li>
       <li>The shaded band on an FFT track is a 95% confidence band for the average: the track plus or minus the Student's t value for the number of days times the day-to-day spread at that time divided by the square root of the number of days. It is worked out separately at each time of day, smoothed over the half hour either side, and treats days as independent. With three to six days it is wide; with hundreds of days it is narrow. A single day's wait varies far more than this band.</li>
+      <li>Park trends: the time-of-year rows average the factors of each park's rides with 2015 to 2021 history (Magic Kingdom 2, EPCOT 2, Hollywood Studios 4, Animal Kingdom 4). The weather rows compare 2015 to 2019 posted waits with a held-out prediction from time of day and time of year, for 14 rides (3, 2, 4 and 5 by park, including Splash Mountain and DINOSAUR). The by-hour table averages the usual wait at this time of year of every open ride that has data for most of the day; a walk-through with a 5 minute wait counts the same as a headliner.</li>
       <li>DINOSAUR and Splash Mountain are closed and appear only in the FFT views.</li>
     </ul>
   </details>
@@ -386,7 +410,7 @@ dash.loader('today', {
     document.querySelectorAll('.ak-head-fall').forEach(function (e) { e.hidden = none; });
     document.querySelectorAll('.ak-head-none').forEach(function (e) { e.hidden = !none; });
   }
-  function redraw() { headline(); ['when', 'best', 'bestnone', 'alerts', 'weather', 'places', 'rides', 'map', 'ridepick', 'fft', 'fftall', 'bands', 'gpsnote'].forEach(function (n) { dash.draw(n); }); drawNet(); }
+  function redraw() { headline(); ['when', 'best', 'bestnone', 'alerts', 'weather', 'places', 'rides', 'map', 'ridepick', 'fft', 'fftall', 'bands', 'gpsnote', 'trendsum', 'trends', 'busy'].forEach(function (n) { dash.draw(n); }); drawNet(); }
   function syncControls() {
     document.querySelectorAll('#ak-time').forEach(function (i) { i.value = AK.t; });
     document.querySelectorAll('#ak-now').forEach(function (b) { b.setAttribute('aria-pressed', AK.now ? 'true' : 'false'); });
@@ -835,6 +859,115 @@ dash.loader('today', {
       cell(tr, r.ride); cell(tr, r.source); cell(tr, String(r.pct_over_2h), true); cell(tr, String(r.pct_40_to_120), true); cell(tr, String(r.pct_15_to_40), true);
       cell(tr, String(r.typical_size_15_to_40), true); cell(tr, String(r.pct_same_time_over_2h), true); cell(tr, r.shape_match_last_week == null ? '—' : String(r.shape_match_last_week), true);
       tb.appendChild(tr);
+    });
+  });
+
+  // ---- general trends by park ----
+  var PARKS = [['MK', 'Magic Kingdom'], ['EP', 'EPCOT'], ['HS', 'Hollywood Studios'], ['AK', 'Animal Kingdom']];
+  function weekLabel(wk) {
+    var d = new Date(Date.UTC(2023, 0, (wk - 1) * 7 + 4)), day = d.getUTCDate();
+    return (day <= 10 ? 'early ' : day <= 20 ? 'mid ' : 'late ') + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()];
+  }
+  var pct = function (v) { return (Math.round(v) > 0 ? '+' : Math.round(v) < 0 ? '-' : '') + Math.abs(Math.round(v)) + '%'; };
+  // each park's time-of-year curve: the average factor, 10:00 to 20:00, of its rides with history, for every week of the year
+  function parkSeason() {
+    var S = rows('season'), R = rows('rides'); if (!S || !R) return null;
+    var park = new Map(); R.forEach(function (r) { park.set(r.id, r.park); });
+    var acc = {}; S.forEach(function (q) {
+      var pk = park.get(q.ride_id); if (!pk) return;
+      var f = String(q.factors).split(',').map(Number), h0 = +q.first_hour, v = d3.mean(f.filter(function (x, i) { return h0 + i >= 10 && h0 + i <= 20; }));
+      var a = acc[pk] || (acc[pk] = {}); (a[q.week] || (a[q.week] = [])).push(v);
+    });
+    var out = {}, wk = parkWeek();
+    Object.keys(acc).forEach(function (pk) {
+      var w = Object.keys(acc[pk]).map(function (k) { return {week: +k, f: d3.mean(acc[pk][k]), n: acc[pk][k].length}; });
+      var hi = w.reduce(function (a, b) { return b.f > a.f ? b : a; }), lo = w.reduce(function (a, b) { return b.f < a.f ? b : a; }), now = w.filter(function (x) { return x.week === wk; })[0] || null;
+      out[pk] = {hi: hi, lo: lo, now: now, rides: hi.n};
+    });
+    return out;
+  }
+  // usual wait of one ride at a minute, for this time of year: history where there is some, last week otherwise
+  function usualOf(r, idx, m) {
+    var s = Math.round(m / 15) * 15, h = idx.get(r.id + '-history-' + s), w = idx.get(r.id + '-week-' + s);
+    if (h && h.mean_wait != null) { var q = seasonAt(r.id, m); return +h.mean_wait * (q ? q.k : 1); }
+    return w && w.mean_wait != null ? +w.mean_wait : null;
+  }
+  function parkDay() {
+    var R = rows('rides'), idx = profIndex(); if (!R || !idx) return null;
+    var out = {};
+    PARKS.forEach(function (p) {
+      var hourOf = function (r, h) { var q = [0, 15, 30, 45].map(function (k) { return usualOf(r, idx, h * 60 + k); }).filter(function (v) { return v != null; }); return q.length ? d3.mean(q) : null; };
+      // only rides with a usual wait for at least 10 of the 13 hours, so an evening-only ride cannot bend the curve
+      var rides = R.filter(function (r) { if (+r.open !== 1 || r.park !== p[0]) return false; var c = 0; for (var h = 9; h <= 21; h++) if (hourOf(r, h) != null) c++; return c >= 10; }), hours = [];
+      for (var h = 9; h <= 21; h++) {
+        var vals = []; rides.forEach(function (r) { var v = hourOf(r, h); if (v != null) vals.push(v); });
+        hours.push({h: h, v: vals.length >= Math.max(3, rides.length * 0.6) ? d3.mean(vals) : null, n: vals.length});
+      }
+      var ok = hours.filter(function (x) { return x.v != null; });
+      out[p[0]] = {rides: rides, hours: hours, peak: ok.length ? ok.reduce(function (a, b) { return b.v > a.v ? b : a; }) : null, low: ok.length ? ok.reduce(function (a, b) { return b.v < a.v ? b : a; }) : null,
+        min: d3.min(ok, function (x) { return x.v; }), max: d3.max(ok, function (x) { return x.v; })};
+    });
+    return out;
+  }
+
+  dash.draw('trends', function (tb) {
+    tb.replaceChildren();
+    var T = rows('parktrends'), ps = parkSeason(); if (!T) return;
+    var by = new Map(); T.forEach(function (r) { by.set(r.park, r); });
+    var row = function (label, fn) {
+      var tr = document.createElement('tr'); tr.appendChild(el('th', null, label)); tr.firstChild.setAttribute('scope', 'row');
+      PARKS.forEach(function (p) { var td = el('td', 'ak-num'), v = fn(p[0], by.get(p[0])); if (v == null) td.textContent = '—'; else if (typeof v === 'string') td.textContent = v; else td.appendChild(v); tr.appendChild(td); });
+      tb.appendChild(tr);
+    };
+    var signed = function (field) { return function (pk, r) { if (!r || r[field] == null) return null; var sp = document.createElement('span'); sp.appendChild(document.createTextNode(+r[field] > 0 ? '+' : '')); sp.appendChild(mark(String(r[field]), 'parktrends', field, 'park', pk)); sp.appendChild(document.createTextNode('%')); return sp; }; };
+    if (ps) {
+      row('Busiest time of year', function (pk) { return ps[pk] ? weekLabel(ps[pk].hi.week) + ' ' + pct((ps[pk].hi.f - 1) * 100) : null; });
+      row('Quietest time of year', function (pk) { return ps[pk] ? weekLabel(ps[pk].lo.week) + ' ' + pct((ps[pk].lo.f - 1) * 100) : null; });
+      row('This week vs the year', function (pk) { return ps[pk] && ps[pk].now ? pct((ps[pk].now.f - 1) * 100) : null; });
+    }
+    row('In a rainy hour', signed('rain_pct'));
+    row('Feels under 55°F', signed('cold_pct'));
+    row('Feels 95°F or more', signed('hot_pct'));
+    row('Closed, dry hours', function (pk, r) { if (!r) return null; var sp = document.createElement('span'); sp.appendChild(mark(String(r.closed_dry_pct), 'parktrends', 'closed_dry_pct', 'park', pk)); sp.appendChild(document.createTextNode('%')); return sp; });
+    row('Closed, heavy rain', function (pk, r) { if (!r) return null; var sp = document.createElement('span'); sp.appendChild(mark(String(r.closed_heavy_rain_pct), 'parktrends', 'closed_heavy_rain_pct', 'park', pk)); sp.appendChild(document.createTextNode('%')); return sp; });
+  });
+
+  dash.draw('busy', function (tb) {
+    tb.replaceChildren();
+    var D = parkDay(); if (!D) return;
+    var L = rows('live'), live = new Map(); (L || []).forEach(function (r) { live.set(r.entity_id, r); });
+    var idx = profIndex(), t0 = clockNow();
+    if (AK.now && L && L.length) {
+      var tr = document.createElement('tr'); tr.appendChild(el('th', null, 'Now, against usual')); tr.firstChild.setAttribute('scope', 'row');
+      PARKS.forEach(function (p) {
+        var a = [], u = []; D[p[0]].rides.forEach(function (r) { var lv = live.get(r.entity_id), us = usualOf(r, idx, t0); if (lv && lv.status === 'OPERATING' && lv.standby_wait != null && us != null) { a.push(+lv.standby_wait); u.push(us); } });
+        tr.appendChild(el('td', 'ak-num', a.length >= 3 ? Math.round(d3.mean(a)) + ' (' + pct((d3.mean(a) / d3.mean(u) - 1) * 100) + ')' : '—'));
+      });
+      tb.appendChild(tr);
+    }
+    for (var i = 0; i < 13; i++) {
+      var tr2 = document.createElement('tr'), hh = 9 + i; tr2.appendChild(el('th', null, hh + ':00')); tr2.firstChild.setAttribute('scope', 'row');
+      PARKS.forEach(function (p) {
+        var d = D[p[0]], c = d.hours[i], td = el('td', 'ak-num ak-heat', c.v == null ? '—' : String(Math.round(c.v)));
+        if (c.v != null) { td.style.background = 'color-mix(in srgb, ' + dash.colors[0] + ' ' + Math.round(6 + 34 * (c.v - d.min) / Math.max(1, d.max - d.min)) + '%, transparent)'; if (d.peak && c.h === d.peak.h) td.style.fontWeight = '700'; }
+        tr2.appendChild(td);
+      });
+      tb.appendChild(tr2);
+    }
+  });
+
+  dash.draw('trendsum', function (box) {
+    box.replaceChildren();
+    var D = parkDay(), ps = parkSeason(), T = rows('parktrends'); if (!D) return;
+    var by = new Map(); (T || []).forEach(function (r) { by.set(r.park, r); });
+    PARKS.forEach(function (p) {
+      var d = D[p[0]]; if (!d.peak) return;
+      var para = el('p', 'ak-line'); para.appendChild(el('b', null, p[1] + ': '));
+      var t = 'waits usually peak around ' + d.peak.h + ':00, about ' + Math.round(d.peak.v) + ' minutes across ' + d.rides.length + ' rides, and are lowest around ' + d.low.h + ':00 (' + Math.round(d.low.v) + ').';
+      t = t.charAt(0).toUpperCase() + t.slice(1);
+      if (ps && ps[p[0]] && ps[p[0]].now) { var k = (ps[p[0]].now.f - 1) * 100; t += ' In past years this week ran ' + (Math.abs(k) < 3 ? 'close to' : Math.abs(Math.round(k)) + '% ' + (k > 0 ? 'above' : 'below')) + ' its year-round level.'; }
+      var r = by.get(p[0]); if (r && r.rain_pct != null) t += ' Rain has trimmed waits by about ' + Math.abs(Math.round(+r.rain_pct)) + '%' + (r.cold_pct != null && +r.cold_pct <= -5 ? ', and cold by about ' + Math.abs(Math.round(+r.cold_pct)) + '%' : '') + '.';
+      para.appendChild(document.createTextNode(t)); box.appendChild(para);
     });
   });
 
