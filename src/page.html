@@ -86,6 +86,15 @@
 .ak-alert:focus-visible{outline:2px solid var(--color-fg);outline-offset:2px}
 .ak-alert-name{font-weight:var(--cds-font-weight-medium);text-decoration:underline;text-underline-offset:3px}
 .ak-alert-txt{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);font-variant-numeric:tabular-nums}
+.ak{--ak-down:#c62828}
+@supports (color:light-dark(#000,#fff)){.ak{--ak-down:light-dark(#b3261e,#ff8a80)}}
+.ak-downs{display:flex;flex-direction:column;gap:6px;border-left:3px solid var(--ak-down);padding-left:var(--cds-gap-md)}
+.ak-downs:empty{display:none}
+.ak-downs-none{border-left-color:var(--color-border-line)}
+.ak-down-h{margin:0;font-weight:var(--cds-font-weight-medium);color:var(--ak-down)}
+.ak-down-item{padding:4px 0;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline}
+.ak-chip-down{border-color:var(--ak-down);color:var(--ak-down);font-weight:var(--cds-font-weight-medium)}
+.ak-line-down{color:var(--ak-down)}
 .ak-sw{display:inline-block;width:20px;height:0;border-top:3px solid var(--color-fg-muted)}
 .ak-sw-dash{border-top-style:dashed}
 .ak-sw-band{height:10px;border-top:0;border-radius:2px;opacity:.3}
@@ -144,6 +153,7 @@
   <div class="ak-head" id="plan-head">
     <p class="ak-lede ak-head-fall" id="headline">Best to head for, with its line falling as you arrive: <b data-draw="best" data-source="profile live">—</b>.</p>
     <p class="ak-lede ak-head-none" id="headline-none" hidden>No line is projected to be falling as you would arrive. <b data-draw="bestnone" data-source="profile live">—</b></p>
+    <div class="ak-downs" id="down-alerts" data-draw="down" data-source="live outages rides"></div>
     <div class="ak-alerts" id="alerts" data-draw="alerts" data-source="live components rides season"></div>
     <div class="ak-wx" id="weather" data-draw="weather" data-source="weather"></div>
   </div>
@@ -171,7 +181,7 @@
     <p class="ak-sub">Each ride is judged at the time you would reach it on foot. The projected wait takes the wait posted now and moves it by the usual change between now and your arrival. Rides whose line is falling as you arrive come first, ordered by walk plus projected wait. Tap a ride to see its FFT track for the day, with the wait posted now and its day average.</p>
     <p class="ak-sub ak-live-on" hidden>Posted waits come from the once-a-minute collector, last polled at <b data-draw="lastpoll" data-source="live">—</b> park time. <button type="button" class="ak-btn" id="ak-refresh">Refresh</button></p>
     <p class="ak-sub ak-live-off" hidden>Live posted waits are not loaded, so this list shows usual waits only.</p>
-    <div class="ak-list dash-skeleton" data-draw="rides" data-source="rides profile live components season weather"></div>
+    <div class="ak-list dash-skeleton" data-draw="rides" data-source="rides profile live components season weather outages"></div>
   </section>
 
   <section class="ak-card" id="park-map" data-embeddable>
@@ -276,6 +286,7 @@
       <li>In heavy-rain hours the outdoor coasters with history were closed 15 to 19% of the time, against 5 to 7% when dry.</li>
       <li>The shaded band on an FFT track is a 95% confidence band for the average: the track plus or minus the Student's t value for the number of days times the day-to-day spread at that time divided by the square root of the number of days. It is worked out separately at each time of day, smoothed over the half hour either side, and treats days as independent. With three to six days it is wide; with hundreds of days it is narrow. A single day's wait varies far more than this band.</li>
       <li>Park trends: the time-of-year rows average the factors of each park's rides with 2015 to 2021 history (Magic Kingdom 2, EPCOT 2, Hollywood Studios 4, Animal Kingdom 4). The weather rows compare 2015 to 2019 posted waits with a held-out prediction from time of day and time of year, for 14 rides (3, 2, 4 and 5 by park, including Splash Mountain and DINOSAUR). The by-hour table averages the usual wait at this time of year of every open ride that has data for most of the day; a walk-through with a 5 minute wait counts the same as a headliner.</li>
+      <li>Down alerts: the feed marks a ride DOWN when it stops unexpectedly, which is different from CLOSED. The time shown is when the once-a-minute collector first saw that mark, so it can be up to a minute or two late. An outage counts toward the averages when the ride was running before it and running again after it; outages that lasted until closing and late openings are left out, which makes the averages a little short. Collection began December 28, 2026, so each ride has only a few outages on record. A ride's own average is used once it has three; before that the all-ride average is shown. Missing waits were checked as a second signal and turned out to mark the minutes around opening, not breakdowns, so they are not counted.</li>
       <li>DINOSAUR and Splash Mountain are closed and appear only in the FFT views.</li>
     </ul>
   </details>
@@ -307,6 +318,21 @@ dash.loader('weather', {
     return JSON.parse(m[1]).map(function (r) {
       return {minute: Number(r.minute), temp_f: n(r.temp_f), feels_like_f: n(r.feels_like_f), precip_in: n(r.precip_in), precip_prob_pct: n(r.precip_prob_pct),
         weather_code: n(r.weather_code), wind_mph: n(r.wind_mph), gust_mph: n(r.gust_mph), is_forecast: r.is_forecast === true || r.is_forecast === 'true', fetched_park_time: r.fetched_park_time == null ? null : String(r.fetched_park_time)};
+    });
+  }
+});
+dash.loader('outages', {
+  description: 'Reads the rows out of the text that Supabase returns.',
+  fn: function (a) {
+    var answer = a.answer;
+    var m = typeof answer === 'string' ? answer.match(/^<untrusted-data-[^>]+>\n([\s\S]*)\n<\/untrusted-data-/m) : null;
+    if (!m) throw new Error(typeof answer === 'string' ? answer.slice(0, 200) : 'Supabase returned no rows');
+    var n = function (v) { return v == null ? null : Number(v); }, b = function (v) { return v === true || v === 'true'; };
+    return JSON.parse(m[1]).map(function (r) {
+      return {entity_id: r.entity_id == null ? 'ALL' : String(r.entity_id), park: r.park == null ? null : String(r.park), feed_name: String(r.feed_name),
+        posts_waits: b(r.posts_waits), down_now: b(r.down_now), down_since_park_time: r.down_since_park_time == null ? null : String(r.down_since_park_time),
+        down_day_offset: n(r.down_day_offset), down_minutes: n(r.down_minutes), was_running: b(r.was_running), outages: n(r.outages) || 0,
+        avg_minutes: n(r.avg_minutes), median_minutes: n(r.median_minutes), lengths: r.lengths == null ? '' : String(r.lengths), history_days: n(r.history_days)};
     });
   }
 });
@@ -368,6 +394,41 @@ dash.loader('today', {
     return P;
   }
   function num(v) { return String(+v); }
+  // outages: rides the feed marks DOWN, when each went down, and how long past outages lasted
+  function outIndex() {
+    var O = rows('outages'), by = new Map(), all = null;
+    (O || []).forEach(function (r) { if (r.park === 'ALL') all = r; else by.set(String(r.entity_id), r); });
+    return {by: by, all: all};
+  }
+  function span(m) { m = Math.max(0, Math.round(m)); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : ''); }
+  function downInfo(o, all) {
+    var d = {loaded: !!o, since: null, when: null, mins: null, running: true, n: 0, avg: null, med: null, own: false, poolAvg: all && all.avg_minutes != null ? +all.avg_minutes : null, more: null, tail: 0};
+    if (o) {
+      d.n = +o.outages || 0; d.own = d.n >= 3 && o.avg_minutes != null;
+      if (d.own) { d.avg = +o.avg_minutes; d.med = o.median_minutes == null ? null : +o.median_minutes; }
+      if (o.down_now && o.down_since_park_time) {
+        var hm = o.down_since_park_time.split(':'), off = +o.down_day_offset || 0, e = off === 0 ? parkNow() - (+hm[0] * 60 + +hm[1]) : null;
+        d.since = o.down_since_park_time; d.running = o.was_running !== false;
+        d.when = off === 0 ? 'at ' + d.since : off === 1 ? 'yesterday at ' + d.since : off + ' days ago';
+        d.mins = e != null && e >= 0 ? e : (o.down_minutes == null ? null : +o.down_minutes);
+      }
+    }
+    // among past outages (all rides) that ran at least this long, how much longer half of them lasted
+    if (d.mins != null && all && all.lengths) {
+      var t = String(all.lengths).split(',').map(Number).filter(function (v) { return isFinite(v) && v > d.mins; }).sort(function (a, b) { return a - b; });
+      d.tail = t.length;
+      if (t.length >= 5) d.more = Math.max(1, Math.round(d3.median(t) - d.mins));
+    }
+    return d;
+  }
+  function downShort(d) {
+    var a = [];
+    if (d.since) { a.push((d.running ? 'down since ' : 'not opened, marked down since ') + d.since + (d.when.indexOf('at ') === 0 ? '' : ' (' + d.when.replace(' at ' + d.since, '') + ')')); if (d.mins != null) a.push(span(d.mins) + ' so far'); }
+    else a.push('down right now');
+    if (d.own) a.push('its outages average ' + d.avg + ' min (' + d.n + ' on record)');
+    else if (d.poolAvg != null) a.push('outages average ' + d.poolAvg + ' min across all rides');
+    return a.join(' · ');
+  }
   function clockNow() { return AK.now ? Math.max(TMIN, Math.min(TMAX + 14, parkNow())) : AK.t; }
   function plan() {
     ensurePos();
@@ -428,7 +489,7 @@ dash.loader('today', {
     document.querySelectorAll('.ak-head-fall').forEach(function (e) { e.hidden = none; });
     document.querySelectorAll('.ak-head-none').forEach(function (e) { e.hidden = !none; });
   }
-  function redraw() { headline(); ['when', 'best', 'bestnone', 'alerts', 'weather', 'places', 'rides', 'map', 'ridepick', 'fft', 'fftall', 'bands', 'gpsnote', 'trendsum', 'trends', 'busy'].forEach(function (n) { dash.draw(n); }); drawNet(); }
+  function redraw() { headline(); ['when', 'best', 'bestnone', 'down', 'alerts', 'weather', 'places', 'rides', 'map', 'ridepick', 'fft', 'fftall', 'bands', 'gpsnote', 'trendsum', 'trends', 'busy'].forEach(function (n) { dash.draw(n); }); drawNet(); }
   function syncControls() {
     document.querySelectorAll('#ak-time').forEach(function (i) { i.value = AK.t; });
     document.querySelectorAll('#ak-now').forEach(function (b) { b.setAttribute('aria-pressed', AK.now ? 'true' : 'false'); });
@@ -453,6 +514,34 @@ dash.loader('today', {
     if (L) { e.textContent = 'The biggest drop ahead is ' + L.r.ride + ': set off at ' + fmt(L.later.leave) + ' to arrive at ' + fmt(L.later.arrive) + ', about ' + L.later.wait + ' minutes instead of ' + L.pArr + '.'; return; }
     var b = p.filter(function (x) { return x.pArr != null; })[0];
     e.textContent = b ? 'The quickest ride overall is ' + b.r.ride + ', a ' + b.walk + ' minute walk, about ' + b.pArr + ' minutes when you arrive at ' + fmt(b.arrive) + '.' : 'No ride has data at this time.';
+  });
+
+  dash.draw('down', function (box) {
+    box.replaceChildren();
+    var L = rows('live'), R = rows('rides'); if (!L || !R || dash.data('live').status !== 'ok') return;
+    var ix = outIndex(), mine = new Map(); R.forEach(function (r) { if (r.park === AK.park && +r.open === 1) mine.set(r.entity_id, r); });
+    var a = L.filter(function (lv) {
+      if (lv.status !== 'DOWN') return false;
+      var o = ix.by.get(lv.entity_id);
+      return mine.has(lv.entity_id) || (lv.park === AK.park && !!o && o.posts_waits);
+    }).map(function (lv) { return {lv: lv, r: mine.get(lv.entity_id) || null, o: ix.by.get(lv.entity_id) || null}; });
+    a.forEach(function (x) { x.d = downInfo(x.o, ix.all); });
+    a.sort(function (p, q) { return (p.d.mins == null ? 1e9 : p.d.mins) - (q.d.mins == null ? 1e9 : q.d.mins); });
+    box.classList.toggle('ak-downs-none', !a.length);
+    if (!a.length) { box.appendChild(el('p', 'ak-alert-none', 'No ride here is marked down right now.')); return; }
+    box.appendChild(el('p', 'ak-down-h', a.length === 1 ? '1 ride is down right now' : a.length + ' rides are down right now'));
+    a.forEach(function (x) {
+      var b = el(x.r ? 'button' : 'div', x.r ? 'ak-alert' : 'ak-down-item'); if (x.r) b.type = 'button';
+      b.appendChild(el('span', 'ak-alert-name', x.r ? x.r.ride : x.lv.feed_name));
+      var t = el('span', 'ak-alert-txt');
+      if (x.o && x.d.since) { var s = mark(downShort(x.d), 'outages', 'down_since_park_time', 'entity_id', x.lv.entity_id); t.appendChild(s); } else t.textContent = downShort(x.d);
+      b.appendChild(t);
+      if (x.r) b.addEventListener('click', function () {
+        AK.open = x.r.id; dash.draw('rides');
+        var o = document.querySelector('.ak-ride-btn[aria-expanded="true"]'); if (o) o.scrollIntoView({block: 'start', behavior: 'smooth'});
+      });
+      box.appendChild(b);
+    });
   });
 
   dash.draw('alerts', function (box) {
@@ -546,13 +635,15 @@ dash.loader('today', {
     var p = plan(); box.replaceChildren();
     if (!p) { if (st === 'error' || sp === 'error') box.textContent = 'The ride list could not load its data.'; return; }
     var stat = function (parent, label, node) { var s = el('div', 'ak-stat'); s.appendChild(el('span', null, label)); var b = el('b'); if (typeof node === 'string') b.textContent = node; else b.appendChild(node); s.appendChild(b); parent.appendChild(s); };
+    var ix = outIndex();
     p.forEach(function (x) {
       var c = el('div', 'ak-ride'), top = el('button', 'ak-ride-top ak-ride-btn'), open = AK.open === x.r.id;
+      var isDown = !!x.shut && x.live.status === 'DOWN', dn = isDown ? downInfo(ix.by.get(x.r.entity_id) || null, ix.all) : null;
       top.type = 'button'; top.setAttribute('aria-expanded', open ? 'true' : 'false');
       top.addEventListener('click', function () { AK.open = open ? null : x.r.id; dash.draw('rides'); });
       top.appendChild(el('span', 'ak-ride-name', x.r.ride));
-      top.appendChild(el('span', 'ak-chip' + (x.v === 'fall' ? ' ak-chip-fall' : x.v === 'rise' ? ' ak-chip-rise' : ''),
-        x.shut ? 'Closed right now' : x.v === 'fall' ? 'Falling as you arrive' : x.v === 'rise' ? 'Rising as you arrive' : x.v === 'flat' ? 'Steady as you arrive' : 'No data at this time'));
+      top.appendChild(el('span', 'ak-chip' + (isDown ? ' ak-chip-down' : x.v === 'fall' ? ' ak-chip-fall' : x.v === 'rise' ? ' ak-chip-rise' : ''),
+        isDown ? (dn.since ? 'Down since ' + dn.since : 'Down right now') : x.shut ? (x.live.status === 'REFURBISHMENT' ? 'Closed for refurbishment' : 'Closed right now') : x.v === 'fall' ? 'Falling as you arrive' : x.v === 'rise' ? 'Rising as you arrive' : x.v === 'flat' ? 'Steady as you arrive' : 'No data at this time'));
       var open_air = x.r.exposure && x.r.exposure !== 'indoor', wet = !!x.wx && x.wx.p >= 0.5, chilly = x.r.exposure === 'water' && !!x.wx && x.wx.feels != null && x.wx.feels < 62.5;
       if (open_air && wet) top.appendChild(el('span', 'ak-chip ak-chip-rise', 'Rain likely on arrival'));
       if (x.alert) top.appendChild(el('span', 'ak-chip ak-chip-fall', (-x.z).toFixed(1) + ' SD below usual'));
@@ -564,6 +655,17 @@ dash.loader('today', {
       stat(stats, 'Walk', x.walk == null ? '—' : x.walk + ' min');
       stat(stats, x.arrive == null ? 'On arrival' : 'Arrive ' + fmt(x.arrive), x.pArr == null ? '—' : 'about ' + x.pArr);
       c.appendChild(stats);
+      if (isDown) {
+        c.appendChild(el('p', 'ak-line ak-line-down', dn.since
+          ? (dn.running ? 'Went down ' + dn.when : 'Has not opened; marked down ' + dn.when) + ' park time' + (dn.mins == null ? '.' : ', ' + span(dn.mins) + ' ago.')
+          : 'Marked down right now. The time it went down is not loaded.'));
+        var rec = dn.own ? 'Its past outages averaged ' + dn.avg + ' min' + (dn.med == null ? '' : ', and half were over within ' + dn.med + ' min') + ' (' + dn.n + ' on record).'
+          : (dn.n ? 'Only ' + dn.n + (dn.n === 1 ? ' outage is' : ' outages are') + ' on record here' : 'No finished outage is on record here') + (dn.poolAvg == null ? '.' : '; across all rides the average is ' + dn.poolAvg + ' min.');
+        if (dn.own && dn.mins != null && dn.mins > dn.avg) rec += ' This one has already run longer than that.';
+        if (dn.more != null) rec += ' Across all rides, outages that ran this long usually lasted about ' + span(dn.more) + ' more (' + dn.tail + ' past outages).';
+        else if (dn.mins != null && ix.all) rec += ' Too few past outages have run this long to say how much longer.';
+        if (dn.loaded) c.appendChild(el('p', 'ak-line', rec));
+      }
       if (x.pArr != null && x.pAfter != null) {
         c.appendChild(el('p', 'ak-line', 'Half an hour after you arrive the projection is about ' + x.pAfter + ' min.' +
           (x.later ? ' Lower if you set off at ' + fmt(x.later.leave) + ': arrive ' + fmt(x.later.arrive) + ', about ' + x.later.wait + ' min.' : '')));

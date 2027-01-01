@@ -2,7 +2,7 @@
 import pathlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SUPABASE_URL = "https://uafivhnnkwrxacrgecfy.supabase.co"
-SUPABASE_PUBLISHABLE_KEY = "sb_publishable_q7a6VXvSxqNmPTrt5xC3gQ_w_QyQyJP"  # public by design; it can only call wdw_live_waits
+SUPABASE_PUBLISHABLE_KEY = "sb_publishable_q7a6VXvSxqNmPTrt5xC3gQ_w_QyQyJP"  # public by design; it can only call the read-only wdw_ functions
 
 page = (ROOT / "src" / "page.html").read_text()
 parts = page.split("<script>")
@@ -62,7 +62,7 @@ window.AK_STANDALONE = true;
     data: function (id) { return S[id] || {status: 'loading', data: []}; },
     loader: function () {},
     onData: function (f) { ondata.push(f); try { f(); } catch (e) { console.error(e); } },
-    refresh: function (id) { if (id === 'live') loadLive(); if (id === 'today') loadToday(); if (id === 'weather') loadWeather(); },
+    refresh: function (id) { if (id === 'live') { loadLive(); loadOutages(); } if (id === 'today') loadToday(); if (id === 'weather') loadWeather(); if (id === 'outages') loadOutages(); },
     draw: function (name, fn) {
       if (fn) reg[name] = fn;
       var f = reg[name]; if (!f) return;
@@ -85,6 +85,12 @@ window.AK_STANDALONE = true;
       .then(function (rows) { S.live = {status: 'ok', data: rows}; }, function () { if (!S.live || S.live.status !== 'ok') S.live = {status: 'error', data: []}; })
       .then(function () { runData(); if (window.AK_REDRAW) window.AK_REDRAW(); else ['rides', 'lastpoll'].forEach(function (n) { dash.draw(n); }); });
   }
+  function loadOutages() {
+    return fetch(SUPA + '/rest/v1/rpc/wdw_outages', {method: 'POST', headers: {apikey: KEY, 'Content-Type': 'application/json'}, body: '{}'})
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (rows) { S.outages = {status: 'ok', data: rows}; }, function () { if (!S.outages || S.outages.status !== 'ok') S.outages = {status: 'error', data: []}; })
+      .then(function () { runData(); ['down', 'rides'].forEach(function (n) { dash.draw(n); }); });
+  }
   function loadToday() {
     return fetch(SUPA + '/rest/v1/rpc/wdw_today_waits', {method: 'POST', headers: {apikey: KEY, 'Content-Type': 'application/json'}, body: '{}'})
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
@@ -100,9 +106,10 @@ window.AK_STANDALONE = true;
   window.AK_BOOT = function () {
     Promise.all(['rides', 'profile', 'components', 'bands', 'places', 'season', 'parktrends'].map(loadFile)).then(runAll);
     loadLive(); setInterval(function () { if (!document.hidden) loadLive(); }, 60000);
+    loadOutages(); setInterval(function () { if (!document.hidden) loadOutages(); }, 60000);
     loadWeather(); setInterval(function () { if (!document.hidden) loadWeather(); }, 900000);
     var todayAt = Date.now(); loadToday(); setInterval(function () { if (!document.hidden) { todayAt = Date.now(); loadToday(); } }, 300000);
-    document.addEventListener('visibilitychange', function () { if (document.hidden) return; loadLive(); if (Date.now() - todayAt > 300000) { todayAt = Date.now(); loadToday(); } });
+    document.addEventListener('visibilitychange', function () { if (document.hidden) return; loadLive(); loadOutages(); if (Date.now() - todayAt > 300000) { todayAt = Date.now(); loadToday(); } });
     var t = null, w = window.innerWidth;
     window.addEventListener('resize', function () { if (window.innerWidth === w) return; w = window.innerWidth; clearTimeout(t); t = setTimeout(runAll, 200); });
   };
